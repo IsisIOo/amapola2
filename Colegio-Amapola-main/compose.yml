@@ -1,119 +1,59 @@
 version: "3.8"
 
 services:
-  
-  # =========================
-  # FRONTENDS
-  # =========================
-  frontend1:
-    image: 
-    depends_on:
-      - nginx-backend
+
+  db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
     networks: [app-network]
 
-
-  frontend2:
-    image: 
+  backend:
+    build: ./Backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Asegura que la app use 'db' como host dentro de la red
+      DB_HOST: ${DB_HOST}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PORT: ${DB_PORT}
+    ports:
+      - "5000:5000"
     depends_on:
-      - nginx-backend
-
+      - db
     networks: [app-network]
 
-
-  frontend3:
-    image: 
-    depends_on:
-      - nginx-backend
-
+  frontend:
+    build: ./Frontend
+    restart: unless-stopped
     networks: [app-network]
+    # Si prefieres exponer el frontend directamente sin nginx proxy:
+    # ports:
+    #   - "30000:80"
 
   nginx-frontend:
     image: nginx:latest
     ports:
-      - "8070:80"
+      - "30000:80"
     volumes:
-      - ./nginx-frontend.conf:/etc/nginx/nginx.conf
+      - ./nginx-frontend.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - frontend1
-      - frontend2
-      - frontend3
+      - frontend
+      - backend
     networks: [app-network]
 
-  # =========================
-  # BACKENDS
-  # =========================
-  backend1:
-    image: 
-    environment:
-      - DB_HOST=postgres
-      - spring.datasource.url=jdbc:postgresql://host.docker.internal:5432/Colegio_Amapola
-      - spring.datasource.username=postgres
-      - spring.datasource.password=
-      - spring.security.oauth2.client.provider.keycloak.issuer-uri=http://host.docker.internal:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://host.docker.internal:9090/realms/sisgr-realm/protocol/openid-connect/certs
-      - spring.security.oauth2.client.registration.keycloak.client-id=sisgr-backend
-      - spring.security.oauth2.client.registration.keycloak.client-secret=2JfRT9VbAuqU0czxK5yCRcg1KeOCuqEK
-      - spring.security.oauth2.client.registration.keycloak.scope=openid,profile,email
-      - server.port=8090
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks: [app-network]
-    
-
-  backend2:
-    image: 
-    environment:
-      - DB_HOST=postgres
-      - spring.datasource.url=jdbc:postgresql://host.docker.internal:5432/Colegio_Amapola
-      - spring.datasource.username=postgres
-      - spring.datasource.password=
-      - spring.security.oauth2.client.provider.keycloak.issuer-uri=http://host.docker.internal:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://host.docker.internal:9090/realms/sisgr-realm/protocol/openid-connect/certs
-      - spring.security.oauth2.client.registration.keycloak.client-id=sisgr-backend
-      - spring.security.oauth2.client.registration.keycloak.client-secret=2JfRT9VbAuqU0czxK5yCRcg1KeOCuqEK
-      - spring.security.oauth2.client.registration.keycloak.scope=openid,profile,email
-      - server.port=8090
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks: [app-network]
-    
-
-
-  backend3:
-    image: 
-    environment:
-      - DB_HOST=postgres
-      - spring.datasource.url=jdbc:postgresql://host.docker.internal:5432/Colegio_Amapola
-      - spring.datasource.username=postgres
-      - spring.datasource.password=
-      - spring.security.oauth2.client.provider.keycloak.issuer-uri=http://host.docker.internal:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:9090/realms/sisgr-realm
-      - spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://host.docker.internal:9090/realms/sisgr-realm/protocol/openid-connect/certs
-      - spring.security.oauth2.client.registration.keycloak.client-id=sisgr-backend
-      - spring.security.oauth2.client.registration.keycloak.client-secret=2JfRT9VbAuqU0czxK5yCRcg1KeOCuqEK
-      - spring.security.oauth2.client.registration.keycloak.scope=openid,profile,email
-      - server.port=8090
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks: [app-network]
-    
-
-  nginx-backend:
-    image: nginx:latest
-    ports:
-      - "8090:8090"
-    volumes:
-      - ./nginx-backend.conf:/etc/nginx/nginx.conf
-    depends_on:
-      - backend1
-      - backend2
-      - backend3
-    networks: [app-network]
+volumes:
+  db_data:
 
 networks:
   app-network:
     name: app-network
     driver: bridge
-
