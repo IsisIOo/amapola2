@@ -1,0 +1,347 @@
+import React, { useState, useEffect } from "react";
+import Sidebar from "./components/Sidebar";
+import MaterialesTable from "./components/MaterialesTable";
+import SalaTable from "./components/SalaTable";
+import UsuariosTable from "./components/UsuariosTable";
+import HistoryTable from "./components/HistoryTable";
+import EditUserModal from "./components/EditUserModal";
+import { useUi } from "./context/UiContext";
+import "./Dashboard.css";
+
+function Dashboard({ onUserUpdate }) {
+  const [inventario, setInventario] = useState([]);
+  const [salas, setSalas] = useState([]);
+  const [usuarios, setUsuarios] = useState([]);
+  const [vista, setVista] = useState("materiales");
+  const [salaSeleccionada, setSalaSeleccionada] = useState(null);
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [materialesMap, setMaterialesMap] = useState({});
+  const [usuariosMap, setUsuariosMap] = useState({});
+  const [materialesCatalogo, setMaterialesCatalogo] = useState([]);
+  const [cargando, setCargando] = useState(true);
+
+  const { setTitle } = useUi();
+
+  const user = JSON.parse(sessionStorage.getItem("user"));
+
+  // Cargar catálogo completo de materiales (desde tabla 'materiales')
+  const cargarTodosLosMateriales = async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:5000/materiales");
+      if (response.ok) {
+        const materiales = await response.json();
+        // materiales es un array de objetos {id, nombre_especies}
+        const map = {};
+        materiales.forEach(material => {
+          if (material.id) {
+            map[material.id] = material.nombre_especies || material.nombre || "Sin nombre";
+          }
+        });
+        setMaterialesMap(map);
+        setMaterialesCatalogo(Array.isArray(materiales) ? materiales : []);
+        return map;
+      }
+    } catch (error) {
+      console.error("Error cargando materiales:", error);
+      setMaterialesCatalogo([]);
+      return {};
+    }
+  };
+
+  // Función para cargar el mapa de usuarios
+  const cargarMapaUsuarios = async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:5000/usuarios/todas");
+      if (response.ok) {
+        const usuarios = await response.json();
+        const map = {};
+        usuarios.forEach(usuario => {
+          if (usuario.id) {
+            map[usuario.id] = usuario.nombre || "Sin nombre";
+          }
+        });
+        setUsuariosMap(map);
+        return map;
+      }
+    } catch (error) {
+      console.error("Error cargando usuarios:", error);
+      setUsuariosMap({});
+      return {};
+    }
+  };
+
+  // Función para recargar el inventario
+  const recargarInventario = async () => {
+    try {
+      const inventarioData = await fetch("http://127.0.0.1:5000/inventario/total_id").then(res => res.json());
+      if (Array.isArray(inventarioData)) {
+        setInventario(inventarioData);
+      }
+    } catch (err) {
+      console.error("Error inventario:", err);
+    }
+  };
+
+  // Función para recargar salas
+  const recargarSalas = async () => {
+    try {
+      const salasData = await fetch("http://127.0.0.1:5000/salas/todas").then(res => res.json());
+      if (Array.isArray(salasData)) {
+        // Ordenar las salas por nombre antes de guardarlas en el estado
+        const sorted = [...salasData].sort((a, b) => {
+          const na = String(a.sala || a.SALA || "");
+          const nb = String(b.sala || b.SALA || "");
+          return na.localeCompare(nb, "es", { sensitivity: "base" });
+        });
+        setSalas(sorted);
+      }
+    } catch (err) {
+      console.error("Error salas:", err);
+    }
+  };
+
+  // Cargar todos los datos iniciales
+  const cargarDatosIniciales = async () => {
+    setCargando(true);
+    try {
+      const [materialesMap, usuariosMap, inventarioData, salasData, usuariosData] = await Promise.all([
+        cargarTodosLosMateriales(),
+        cargarMapaUsuarios(),
+        fetch("http://127.0.0.1:5000/inventario/total_id").then(res => res.json()),
+        fetch("http://127.0.0.1:5000/salas/todas").then(res => res.json()),
+        fetch("http://127.0.0.1:5000/usuarios").then(res => res.json())
+      ]);
+
+      if (Array.isArray(inventarioData)) setInventario(inventarioData);
+      if (Array.isArray(salasData)) {
+        const sortedSalas = [...salasData].sort((a, b) => {
+          const na = String(a.sala || a.SALA || "");
+          const nb = String(b.sala || b.SALA || "");
+          return na.localeCompare(nb, "es", { sensitivity: "base" });
+        });
+        setSalas(sortedSalas);
+      }
+      if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
+      
+    } catch (err) {
+      console.error("Error cargando datos iniciales:", err);
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  //  Establecer título inicial y cambiar según la vista
+  useEffect(() => {
+    // Para la vista "salas", siempre usar "Inventario de Salas"
+    if (vista === "salas") {
+      setTitle("Inventario de Salas");
+      return;
+    }
+
+    // Para las demás vistas, usar la lógica normal
+    const titulos = {
+      materiales: "Colegio Amapolas - Materiales",
+      sala: "Colegio Amapolas - Detalle de Sala",
+      usuarios: "Colegio Amapolas - Usuarios",
+      historial: "Colegio Amapolas - Historial de Acciones"
+    };
+
+    if (titulos[vista]) {
+      setTitle(titulos[vista]);
+    } else {
+      setTitle("Colegio Amapolas - Inventario");
+    }
+  }, [vista, setTitle]);
+
+  // Cargar datos iniciales
+  useEffect(() => {
+    cargarDatosIniciales();
+  }, []);
+
+  const obtenerInventarioSala = async (nombreSala) => {
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:5000/inventario/${encodeURIComponent(nombreSala)}`
+      );
+      const data = await response.json();
+      setSalaSeleccionada(Array.isArray(data) ? data : []);
+      
+      if (nombreSala) {
+        setTitle(`Colegio Amapolas - ${nombreSala}`);
+      }
+    } catch (error) {
+      console.error("Error sala:", error);
+      setSalaSeleccionada([]);
+    }
+  };
+
+  const cambiarVista = (nuevaVista) => {
+    setVista(nuevaVista);
+  };
+
+  // Función para manejar cuando se actualiza una sala
+  const handleSalaActualizada = async () => {
+    await Promise.all([recargarSalas(), recargarInventario()]);
+    
+    if (vista === "sala" && salaSeleccionada && salaSeleccionada[0]?.sala) {
+      obtenerInventarioSala(salaSeleccionada[0].sala);
+    }
+  };
+
+  // Función para manejar cuando se elimina un material
+  const handleMaterialEliminado = () => {
+    handleSalaActualizada();
+  };
+
+  // Actualizar usuario global si se edita el usuario actual
+  const handleUserEdited = (userEditado) => {
+    const usuarioActual = JSON.parse(localStorage.getItem("user"));
+    if (usuarioActual && userEditado.email === usuarioActual.email) {
+      localStorage.setItem("user", JSON.stringify(userEditado));
+      onUserUpdate?.(userEditado);
+    }
+    // Recargar usuarios
+    fetch("http://127.0.0.1:5000/usuarios")
+      .then((res) => res.json())
+      .then((data) => Array.isArray(data) && setUsuarios(data))
+      .catch((err) => console.error("Error usuarios:", err));
+  };
+
+  const handleSelectSala = (obj) => {
+    const nombre = typeof obj === "string" ? obj : obj?.sala;
+    if (nombre) {
+      obtenerInventarioSala(nombre);
+      setVista("sala");
+    }
+  };
+
+  const handleToggleSidebar = () => {
+    setSidebarOpen(!sidebarOpen);
+  };
+
+  // Restaurar vista y sala seleccionada al cargar
+  useEffect(() => {
+    const vistaGuardada = localStorage.getItem("vistaActual");
+    const salaGuardada = localStorage.getItem("salaSeleccionada");
+    if (vistaGuardada) setVista(vistaGuardada);
+    if (salaGuardada) obtenerInventarioSala(salaGuardada);
+  }, []);
+
+  // Guardar vista y sala seleccionada cada vez que cambian
+  useEffect(() => {
+    localStorage.setItem("vistaActual", vista);
+    if (vista === "sala" && salaSeleccionada && salaSeleccionada[0]?.sala) {
+      localStorage.setItem("salaSeleccionada", salaSeleccionada[0].sala);
+    }
+  }, [vista, salaSeleccionada]);
+
+  if (cargando) {
+    return (
+      <div className="dashboard-layout">
+        <div className="dashboard-content" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
+          <div style={{ fontSize: '18px', color: '#666' }}>Cargando datos...</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`dashboard-layout ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      <Sidebar
+        salas={salas}
+        onChangeVista={cambiarVista}
+        onSelectSala={handleSelectSala} 
+        isOpen={sidebarOpen}
+        onToggle={handleToggleSidebar}
+      />
+
+      <main className="dashboard-content">
+        {vista === "materiales" && user?.perfil === "dirección" && (
+          <MaterialesTable 
+            materiales={inventario} 
+            catalogo={materialesCatalogo}
+            onMaterialActualizado={cargarDatosIniciales}
+          />
+        )}
+
+        {vista === "salas" && user?.perfil === "dirección" && (
+          <SalaTable 
+            salas={salas} 
+            materialMap={materialesMap}
+            usuarioMap={usuariosMap}
+            onSalaActualizada={handleSalaActualizada}
+            onMaterialEliminado={handleMaterialEliminado}
+          />
+        )}
+
+        {vista === "sala" && salaSeleccionada && (
+          <SalaTable 
+            salas={salaSeleccionada} 
+            materialMap={materialesMap}
+            usuarioMap={usuariosMap}
+            onSalaActualizada={handleSalaActualizada}
+            onMaterialEliminado={handleMaterialEliminado}
+          />
+        )}
+
+        {vista === "historial" && user?.perfil === "dirección" && (
+          <HistoryTable />
+        )}
+
+        {vista === "usuarios" && user?.perfil === "dirección" && (
+          <div className="usuarios-page">
+            <h2 className="page-title">Usuarios - Colegio Amapolas</h2>
+
+            <UsuariosTable usuarios={usuarios} onRefresh={cargarDatosIniciales} onUserEdited={handleUserEdited} />
+
+            <div className="users-footer">
+              <button
+                className="btn-add-user"
+                onClick={() => setShowCreateUser(true)}
+                title="Crear nuevo usuario"
+                style={{
+                  background: "#e63e7c",
+                  border: "none",
+                  color: "#fff",
+                  borderRadius: 8,
+                  padding: "8px 12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  transition: "background 0.2s, box-shadow 0.2s",
+                }}
+                onMouseOver={e => e.currentTarget.style.background = "#c92a5c"}
+                onMouseOut={e => e.currentTarget.style.background = "#e63e7c"}
+              >
+                + Nuevo usuario
+              </button>
+            </div>
+
+            {showCreateUser && (
+              <EditUserModal
+                user={{ nombre: "", email: "", perfil: "", contrasena: "" }}
+                onClose={() => setShowCreateUser(false)}
+                onSaved={async (nuevoUsuario) => {
+                  try {
+                    const res = await fetch("http://127.0.0.1:5000/usuarios", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(nuevoUsuario),
+                    });
+                    if (!res.ok) throw new Error("No se pudo crear el usuario");
+                    setShowCreateUser(false);
+                    cargarDatosIniciales();
+                  } catch (e) {
+                    alert(e.message || "Error al crear usuario");
+                  }
+                }}
+              />
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default Dashboard;

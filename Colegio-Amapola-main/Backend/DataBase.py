@@ -1,0 +1,681 @@
+# Aquí se realizara la conexión a la base de datos PostgreSQL
+import psycopg2
+import psycopg2.extras
+
+# Configurar conexión a PostgreSQL
+def get_connection():
+    return psycopg2.connect(
+        database="Colegio_Amapola",
+        user="postgres",
+        password="isilinda",
+        host="localhost",
+        port=5432
+    )
+
+# ================== Usuarios ==================
+
+def leer_usuarios():
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute("SELECT id,nombre, email, perfil, contrasena FROM usuarios;")
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def insertar_usuario(usuario):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO usuarios (nombre, email, perfil, contrasena) VALUES (%s, %s, %s, %s)",
+        (usuario["nombre"], usuario["email"], usuario["perfil"], usuario["contrasena"])
+    )
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+def actualizar_usuario(email, data):
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute(
+        "UPDATE usuarios SET nombre=%s, perfil=%s, contrasena=%s WHERE email=%s RETURNING nombre, email, perfil, contrasena",
+        (data.get("nombre"), data.get("perfil"), data.get("contrasena"), email)
+    )
+    row = cur.fetchone()
+    conn.commit()
+    cur.close()
+    conn.close()
+    return dict(row) if row else None
+
+
+def eliminar_usuario(email):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM usuarios WHERE email=%s RETURNING email;", (email,))
+    deleted = cur.fetchone()
+    conn.commit()
+    cur.close()
+    conn.close()
+    return bool(deleted)
+
+
+# ================== Salas / materiales ==================
+
+def leer_salas():
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM materiales ORDER BY id;")  # mantiene el orden de la BD
+        rows = cur.fetchall()
+        
+        # Convertir cada fila a diccionario
+        data = [dict(row) for row in rows]
+        return data
+
+    except Exception as e:
+        print("Error al leer salas:", e)
+        return []
+
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def obtener_salas():
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM salas ORDER BY id;")
+        rows = cur.fetchall()
+        salas = [dict(row) for row in rows]
+        return salas
+    except Exception as e:
+        print("Error al obtener salas:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def obtener_salas_por_sala(sala):
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM salas WHERE sala = %s ORDER BY id;", (sala,))
+        rows = cur.fetchall()
+        salas = [dict(row) for row in rows]
+        return salas
+    except Exception as e:
+        print("Error al obtener salas:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def obtener_sala_por_id(id_sala):
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM salas WHERE id = %s;", (id_sala,))
+        row = cur.fetchone()
+        if row:
+            return dict(row)
+        return None
+    except Exception as e:
+        print("Error al obtener sala por ID:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar_cambio=None, fecha_ultima_modificacion=None):
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        query = """
+            UPDATE salas
+            SET
+                motivo_cambio = COALESCE(%s, motivo_cambio),
+                fecha_cambio = COALESCE(%s, fecha_cambio),
+                lugar_cambio = COALESCE(%s, lugar_cambio),
+                fecha_ultima_modificacion = COALESCE(%s, NOW())
+            WHERE id = %s
+            RETURNING *;
+        """
+
+        cur.execute(query, (
+            motivo_cambio,
+            fecha_cambio,
+            lugar_cambio,
+            fecha_ultima_modificacion,
+            id_sala
+        ))
+
+        updated = cur.fetchone()
+        conn.commit()
+
+        if not updated:
+            return None
+
+        return dict(updated)
+
+    except Exception as e:
+        print("Error al actualizar sala por ID:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+            
+def obtener_usuarios():
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM usuarios ORDER BY id;")
+        rows = cur.fetchall()
+        usuarios = [dict(row) for row in rows]
+        return usuarios
+    except Exception as e:
+        print("Error al obtener usuarios:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def guardar_salas(salas):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM materiales;")  
+    for s in salas:
+        cur.execute(
+            "INSERT INTO materiales (id, sala, nombre_especies, cantidad, unidad, profesor) VALUES (%s, %s, %s, %s, %s, %s)",
+            (s["id"], s["SALA"], s["NOMBRE ESPECIES"], s["CANTIDAD"], s.get("unidad"), s.get("profesor"))
+        )
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+#Funcion para crear materiales de forma masiva en postman
+def guardar_materiales(materiales):
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
+
+        for m in materiales:
+            cur.execute(
+                """
+                INSERT INTO materiales (id, nombre_especies)
+                VALUES (%s, %s)
+                ON CONFLICT (id) DO UPDATE SET nombre_especies = EXCLUDED.nombre_especies;
+                """,
+                (m["id"], m["NOMBRE ESPECIES"])
+            )
+
+        conn.commit()
+        return {"status": "ok", "message": f"{len(materiales)} materiales guardados."}
+
+    except Exception as e:
+        print("Error al guardar materiales:", e)
+        return {"status": "error", "message": str(e)}
+
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+
+
+
+#---------------------------------------------------------------------------
+#Funcion creada para que funcionara con el post masivo de postman, el cual tenia problemas por el nuevo modelo de tablas
+def guardar_salas2(salas):
+    conn = get_connection()
+    cur = conn.cursor()
+    
+    for s in salas:
+        try:
+            cur.execute(
+                """
+                INSERT INTO salas (
+                    id, sala, fecha_incorporacion, responsable_incorporacion,
+                    id_material, descripcion_material, cantidad, estado, observaciones,
+                    item, empresa, fecha, nro_factura, fecha_baja, motivo_cambio,
+                    fecha_cambio, lugar_cambio, responsable_actualizacion, fecha_ultima_modificacion
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    s["id"],
+                    s["sala"],
+                    s.get("fecha_incorporacion"),  # Ya es None
+                    s.get("responsable_incorporacion") or "",
+                    s["id_material"],
+                    s.get("descripcion_material") or "",
+                    s.get("cantidad") or 0,
+                    s.get("estado") or "",
+                    s.get("observaciones") or "",
+                    s.get("item") or "",
+                    s.get("empresa") or "",
+                    s.get("fecha"),  # Ya es None
+                    s.get("nro_factura") or "",
+                    s.get("fecha_baja"),  # Ya es None
+                    s.get("motivo_cambio") or "",
+                    s.get("fecha_cambio"),  # Ya es None
+                    s.get("lugar_cambio") or "",
+                    s.get("responsable_actualizacion") or "",
+                    s.get("fecha_ultima_modificacion")  # Ya es None
+                )
+            )
+        except Exception as e:
+            print(f"Error insertando sala {s['id']}: {str(e)}")
+            conn.rollback()
+            raise e
+    
+    conn.commit()
+    cur.close()
+    conn.close()
+
+#hay un leer salas pero al parecer lee materiales
+def leer_salas2():
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT * FROM salas ORDER BY id;")
+        rows = cur.fetchall()
+        data = [dict(row) for row in rows]
+        return data
+    except Exception as e:
+        print("Error al leer salas:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+
+#Retorna todos los materiales y su ID
+def obtener_materiales():
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT id, nombre_especies FROM materiales ORDER BY id;")
+        rows = cur.fetchall()
+        return [dict(row) for row in rows]
+    except Exception as e:
+        print("Error al obtener materiales:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+
+#Retorna el material segun su ID
+def obtener_material_por_id(id_material):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT id, nombre_especies FROM materiales WHERE id = %s;", (id_material,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+    except Exception as e:
+        print("Error al obtener material por id:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+#editar infromacion de un material en una sala
+def actualizar_sala_general(id_sala, *kwargs):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        # Lista de campos permitidos para editar
+        campos = [
+            "sala", "fecha_incorporacion", "responsable_incorporacion", "id_material",
+            "descripcion_material", "cantidad", "estado", "observaciones", "item",
+            "empresa", "fecha", "nro_factura", "fecha_baja", "motivo_cambio",
+            "fecha_cambio", "lugar_cambio", "responsable_actualizacion", "fecha_ultima_modificacion"
+        ]
+        sets = []
+        values = []
+        for campo in campos:
+            if campo in kwargs and kwargs[campo] is not None:
+                sets.append(f"{campo} = %s")
+                values.append(kwargs[campo])
+        if not sets:
+            return None
+        query = f"""
+            UPDATE salas SET {', '.join(sets)} WHERE id = %s RETURNING;
+        """
+        values.append(id_sala)
+        cur.execute(query, tuple(values))
+        updated = cur.fetchone()
+        conn.commit()
+        return dict(updated) if updated else None
+    except Exception as e:
+        print("Error al actualizar sala general:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def dar_baja_sala_por_id(id_sala):
+    """
+    En lugar de eliminar la fila, establece la cantidad a 0 y agrega en observaciones
+    un texto indicando la cantidad anterior. Retorna la fila actualizada como dict si existe,
+    o None si no se encontró.
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        # Obtener cantidad y observaciones actuales
+        cur.execute("SELECT cantidad, observaciones FROM salas WHERE id = %s;", (id_sala,))
+        row = cur.fetchone()
+        if not row:
+            return None
+
+        prev_cant = row.get("cantidad") if isinstance(row, dict) else row[0]
+        prev_obs = row.get("observaciones") if isinstance(row, dict) else (row[1] if len(row) > 1 else None)
+
+        nota = f"Cantidad anterior: {prev_cant}"
+        if prev_obs and str(prev_obs).strip():
+            nueva_obs = f"{prev_obs} | {nota}"
+        else:
+            nueva_obs = nota
+
+        cur.execute(
+            """
+            UPDATE salas
+            SET cantidad = 0,
+                observaciones = %s,
+                estado = 'Dado de baja',
+                fecha_baja = NOW(),
+                fecha_ultima_modificacion = NOW()
+            WHERE id = %s
+            RETURNING *;
+            """,
+            (nueva_obs, id_sala)
+        )
+
+        updated = cur.fetchone()
+        conn.commit()
+
+        if not updated:
+            return None
+
+        return dict(updated)
+
+    except Exception as e:
+        print("Error al vaciar sala por ID:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def crear_material(nombre_especies):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        # Calcular un id seguro (MAX(id) + 1) para evitar conflictos si la secuencia está desincronizada
+        cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM materiales;")
+        row = cur.fetchone()
+        next_id = int(row['next_id']) if row and 'next_id' in row else 1
+
+        cur.execute(
+            "INSERT INTO materiales (id, nombre_especies) VALUES (%s, %s) RETURNING *;",
+            (next_id, nombre_especies)
+        )
+
+        new_material = cur.fetchone()
+        conn.commit()
+
+        if not new_material:
+            return None
+
+        # Intentar sincronizar la secuencia si existe (por ejemplo materiales_id_seq)
+        try:
+            cur.execute("SELECT pg_get_serial_sequence('materiales','id') as seq")
+            seq_row = cur.fetchone()
+            seq_name = seq_row['seq'] if seq_row and 'seq' in seq_row else None
+            if seq_name:
+                # setval(seq, max(id)) - poner is_called = true para que nextval retorne > max
+                cur.execute("SELECT setval(%s, %s, true);", (seq_name, next_id))
+                conn.commit()
+        except Exception:
+            # No crítico: si no existe la secuencia o falla, ignorar
+            pass
+
+        return dict(new_material)
+
+    except Exception as e:
+        import traceback
+        print("Error al crear material:", e)
+        traceback.print_exc()
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def editar_material_en_sala(id_sala, descripcion_material=None, cantidad=None, estado=None, observaciones=None, item=None, empresa=None, fecha=None, nro_factura=None):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        query = """
+            UPDATE salas
+            SET
+                descripcion_material = COALESCE(%s, descripcion_material),
+                cantidad = COALESCE(%s, cantidad),
+                estado = COALESCE(%s, estado),
+                observaciones = COALESCE(%s, observaciones),
+                item = COALESCE(%s, item),
+                empresa = COALESCE(%s, empresa),
+                fecha = COALESCE(%s, fecha),
+                nro_factura = COALESCE(%s, nro_factura),
+                fecha_ultima_modificacion = NOW()
+            WHERE id = %s
+            RETURNING *;
+        """
+
+        cur.execute(query, (
+            descripcion_material,
+            cantidad,
+            estado,
+            observaciones,
+            item,
+            empresa,
+            fecha,
+            nro_factura,
+            id_sala
+        ))
+
+        updated = cur.fetchone()
+        conn.commit()
+
+        if not updated:
+            return None
+
+        return dict(updated)
+
+    except Exception as e:
+        print("Error al editar material en sala:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def crear_sala(sala, fecha_incorporacion=None, responsable_incorporacion=None,
+                id_material=None, descripcion_material=None, cantidad=None,
+                estado=None, observaciones=None, item=None, empresa=None,
+                fecha=None, nro_factura=None, fecha_baja=None,
+                motivo_cambio=None, fecha_cambio=None, lugar_cambio=None,
+                responsable_actualizacion=None, fecha_ultima_modificacion=None):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        # Calcular un id seguro (MAX(id) + 1) para evitar conflictos si la secuencia está desincronizada
+        cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM salas;")
+        row = cur.fetchone()
+        next_id = int(row['next_id']) if row and 'next_id' in row else 1
+
+        cur.execute(
+            """
+            INSERT INTO salas (
+                id, sala, fecha_incorporacion, responsable_incorporacion,
+                id_material, descripcion_material, cantidad, estado, observaciones,
+                item, empresa, fecha, nro_factura, fecha_baja, motivo_cambio,
+                fecha_cambio, lugar_cambio, responsable_actualizacion, fecha_ultima_modificacion
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *;
+            """,
+            (next_id, sala, fecha_incorporacion, responsable_incorporacion,
+             id_material, descripcion_material, cantidad, estado, observaciones,
+             item, empresa, fecha, nro_factura, fecha_baja, motivo_cambio,
+             fecha_cambio, lugar_cambio, responsable_actualizacion, fecha_ultima_modificacion)
+        )
+
+        new_sala = cur.fetchone()
+        conn.commit()
+
+        if not new_sala:
+            return None
+
+        return dict(new_sala)
+
+    except Exception as e:
+        print("Error al crear sala:", e)
+        return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+# ================== HISTORIAL ==================
+
+def obtener_historial():
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute('''
+            SELECT h.*, u.nombre as usuario_nombre_completo 
+            FROM historial h 
+            LEFT JOIN usuarios u ON h.usuario_id = u.id 
+            ORDER BY h.fecha_accion DESC
+        ''')
+        rows = cur.fetchall()
+        return [dict(row) for row in rows]
+    except Exception as e:
+        print("Error al obtener historial:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def registrar_en_historial(accion, usuario_id, usuario_nombre, sala, material_id, material_nombre, detalles):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
+        
+        cur.execute('''
+            INSERT INTO historial (accion, usuario_id, usuario_nombre, sala, material_id, material_nombre, detalles)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        ''', (accion, usuario_id, usuario_nombre, sala, material_id, material_nombre, detalles))
+        
+        conn.commit()
+        return True
+    except Exception as e:
+        print("Error al registrar en historial:", e)
+        return False
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def crear_tabla_historial():
+    """
+    Función para crear la tabla de historial si no existe
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
+        
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS historial (
+                id SERIAL PRIMARY KEY,
+                accion VARCHAR(100) NOT NULL,
+                usuario_id INTEGER NOT NULL,
+                usuario_nombre VARCHAR(100) NOT NULL,
+                sala VARCHAR(100),
+                material_id INTEGER,
+                material_nombre VARCHAR(200),
+                detalles TEXT,
+                fecha_accion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        conn.commit()
+        print("Tabla 'historial' creada o ya existe")
+        return True
+    except Exception as e:
+        print(f"Error creando tabla historial: {e}")
+        return False
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+# Llamar esta función al inicio para asegurar que la tabla existe
+crear_tabla_historial()

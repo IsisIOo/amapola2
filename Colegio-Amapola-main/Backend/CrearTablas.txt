@@ -1,0 +1,145 @@
+CREATE TABLE Materiales (
+    id SERIAL PRIMARY KEY,
+    nombre_especies VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS historial (
+    id SERIAL PRIMARY KEY,
+    accion VARCHAR(100) NOT NULL,
+    usuario_id INTEGER NOT NULL,
+    usuario_nombre VARCHAR(100) NOT NULL,
+    sala VARCHAR(100),
+    material_id INTEGER,
+    material_nombre VARCHAR(200),
+    detalles TEXT,
+    fecha_accion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE Salas (
+    id SERIAL PRIMARY KEY,
+    sala VARCHAR(150) NOT NULL,
+    fecha_incorporacion VARCHAR(20),
+    responsable_incorporacion VARCHAR(150),
+    id_material INT,
+    descripcion_material VARCHAR(300),
+    cantidad TEXT,
+    estado VARCHAR(50),
+    observaciones TEXT,
+    item VARCHAR(150),
+    empresa VARCHAR(150),
+    fecha TEXT,
+    nro_factura VARCHAR(50),
+    fecha_baja TEXT,
+    motivo_cambio TEXT,
+    fecha_cambio TEXT,
+    lugar_cambio VARCHAR(150),
+    responsable_actualizacion INT NOT NULL,
+    fecha_ultima_modificacion TEXT
+);
+
+CREATE TABLE Usuarios (
+    id SERIAL PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    contrasena VARCHAR(255) NOT NULL,
+    perfil VARCHAR(50) NOT NULL
+);
+
+
+ALTER TABLE materiales
+ADD COLUMN fecha_compra DATE;
+
+ALTER TABLE materiales
+DROP COLUMN fecha_compra;
+
+INSERT INTO usuarios (nombre, email, contrasena, perfil)
+SELECT nombre, email, contrasena, perfil
+FROM json_populate_recordset(
+    NULL::record,
+    '[
+    ]'
+) AS t(
+    nombre TEXT,
+    email TEXT,
+    contrasena TEXT,
+    perfil TEXT
+);
+
+INSERT INTO materiales (id, nombre_especies)
+SELECT id, "NOMBRE ESPECIES"
+FROM json_populate_recordset(
+    NULL::record,
+	'[
+]'
+) AS t(
+    id INT,
+    "NOMBRE ESPECIES" TEXT
+);
+
+INSERT INTO Salas (
+    id,
+    sala,
+    fecha_incorporacion,
+    responsable_incorporacion,
+    id_material,
+    descripcion_material,
+    cantidad,
+    estado,
+    observaciones,
+    item,
+    empresa,
+    fecha,
+    nro_factura,
+    fecha_baja,
+    motivo_cambio,
+    fecha_cambio,
+    lugar_cambio,
+    responsable_actualizacion,
+    fecha_ultima_modificacion
+)
+SELECT 
+    id,
+    "SALA",
+    "FECHA DE INCORPORACION",
+    "RESPONSABLE DE LA INCORORACIÓN",
+    id_material,
+    "DESCRIPCIÓN MATERIAL",
+    "CANTIDAD",
+    "ESTADO",
+    "OBSERVACIONES",
+    "Item",
+    "Empresa",
+    "Fecha",
+    "nº de Factura",
+    "FECHA DE BAJA",
+    "MOTIVO DE CAMBIO",
+    "FECHA DE CAMBIO",
+    "LUGAR DE CAMBIO",
+    "RESPONSABLE DE ACTUALIZACIÓN",
+    "fecha de ultima modificacion del elemento" AS fecha_ultima_modificacion
+FROM json_populate_recordset(
+    NULL::record,
+    '[
+  
+]'
+) AS t(
+    id INT,
+    "SALA" TEXT,
+    "FECHA DE INCORPORACION" TEXT,
+    "RESPONSABLE DE LA INCORORACIÓN" TEXT,
+    id_material INT,
+    "DESCRIPCIÓN MATERIAL" text,
+    "CANTIDAD" TEXT,
+    "ESTADO" TEXT,
+    "OBSERVACIONES" TEXT,
+    "Item" TEXT,
+    "Empresa" TEXT,
+    "Fecha" TEXT,
+    "nº de Factura" TEXT,
+    "FECHA DE BAJA" TEXT,
+    "MOTIVO DE CAMBIO" TEXT,
+    "FECHA DE CAMBIO" TEXT,
+    "LUGAR DE CAMBIO" TEXT,
+    "RESPONSABLE DE ACTUALIZACIÓN" INT,
+    "fecha de ultima modificacion del elemento" TEXT
+);

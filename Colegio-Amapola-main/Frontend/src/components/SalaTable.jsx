@@ -1,0 +1,1343 @@
+import React, { useEffect, useMemo, useState } from "react";
+import "./SalaTable.css";
+
+export default function SalaTable({ 
+  salas = [], 
+  materialMap = {},
+  usuarioMap = {},
+  onEdit, 
+  onDelete,
+  onSalaActualizada,
+  onMaterialEliminado 
+}) {
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalTransferVisible, setModalTransferVisible] = useState(false);
+  const [modalEditVisible, setModalEditVisible] = useState(false);
+  const [modalCrearSalaVisible, setModalCrearSalaVisible] = useState(false);
+  const [modalAsignarMaterialVisible, setModalAsignarMaterialVisible] = useState(false);
+  const [filaSeleccionada, setFilaSeleccionada] = useState(null);
+  const [motivoCambio, setMotivoCambio] = useState("");
+  const [salasDisponibles, setSalasDisponibles] = useState([]);
+  const [lugarCambio, setLugarCambio] = useState("");
+  const [usuarios, setUsuarios] = useState([]);
+  const [materialesDisponibles, setMaterialesDisponibles] = useState([]);
+  const [crearForm, setCrearForm] = useState({
+    sala: "",
+    id_material: "",
+    descripcion_material: "",
+    cantidad: "",
+    estado: "",
+    observaciones: "",
+    item: "",
+    empresa: "",
+    fecha: "",
+    nro_factura: "",
+    responsable_actualizacion: ""
+  });
+  const [asignarForm, setAsignarForm] = useState({
+    id_material: "",
+    descripcion_material: "",
+    cantidad: "",
+    estado: "",
+    observaciones: "",
+    item: "",
+    empresa: "",
+    fecha: "",
+    nro_factura: ""
+  });
+  const [editForm, setEditForm] = useState(null);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const materialesPorPagina = 15;
+
+  // Estados para filtros
+  const [filtroSala, setFiltroSala] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("");
+  const [filtroResponsable, setFiltroResponsable] = useState("");
+
+  // Obtener usuario desde sessionStorage
+  const [usuarioActual, setUsuarioActual] = useState(null);
+
+  useEffect(() => {
+    const userData = sessionStorage.getItem("user");
+    if (userData) {
+      try {
+        setUsuarioActual(JSON.parse(userData));
+      } catch (error) {
+        console.error("Error parsing user data:", error);
+      }
+    }
+  }, []);
+
+  // Helpers
+  const getVal = (obj, keys) => {
+    for (const k of keys) {
+      if (obj?.[k] !== undefined && obj?.[k] !== null) return obj[k];
+    }
+    return undefined;
+  };
+  
+  const fmt = (v) => (v === undefined || v === null || v === "" ? "-" : v);
+
+  // Función para verificar si el usuario actual es responsable de alguna sala
+  const usuarioEsResponsableDeAlgunaSala = useMemo(() => {
+    if (!usuarioActual || !usuarioActual.id) return false;
+    
+    // Buscar si alguna sala tiene el mismo ID que el usuario actual
+    return salas.some(sala => {
+      const responsableId = getVal(sala, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]);
+      return responsableId == usuarioActual.id;
+    });
+  }, [salas, usuarioActual]);
+
+  // Función para verificar si el usuario actual es responsable de una sala específica
+  const usuarioEsResponsableDeEstaSala = (sala) => {
+    if (!usuarioActual || !usuarioActual.id) return false;
+    
+    const responsableId = getVal(sala, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]);
+    return responsableId == usuarioActual.id;
+  };
+
+  // Función para registrar acciones en el historial
+  const registrarEnHistorial = async (accion, detallesExtra = {}) => {
+    const user = JSON.parse(sessionStorage.getItem("user"));
+    
+    try {
+      await fetch("http://127.0.0.1:5000/historial/registrar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accion: accion,
+          usuario_id: user?.id,
+          usuario_nombre: user?.nombre,
+          sala: detallesExtra.sala,
+          material_id: detallesExtra.material_id,
+          material_nombre: detallesExtra.material_nombre,
+          detalles: detallesExtra.detalles
+        })
+      });
+    } catch (error) {
+      console.error("Error registrando en historial:", error);
+    }
+  };
+
+  // Resolver nombre visible del material - USANDO CACHE
+  const resolveNombreMaterial = (row) => {
+    const idMat = row?.id_material;
+
+    if (idMat != null && materialMap[idMat]) {
+      return materialMap[idMat];
+    }
+    
+    return getVal(row, ["nombre_especies", "NOMBRE ESPECIES"]) || "Sin nombre";
+  };
+
+  const resolverNombreUsuario = (row) => {
+    const idUsuario = row?.responsable_actualizacion;
+
+    if (idUsuario != null && usuarioMap[idUsuario]) {
+      return usuarioMap[idUsuario];
+    }
+    return getVal(row, ["nombre", "NOMBRE"]) || "Sin nombre";
+  };
+
+  // Función para formatear nombres de columnas
+  const formatearNombreColumna = (columna) => {
+    const nombres = {
+      'sala': 'Sala',
+      'descripcion_material': 'Descripción',
+      'observaciones': 'Observaciones',
+      'fecha_incorporacion': 'Fecha Incorporación',
+      'responsable_incorporacion': 'Responsable Incorporación',
+      'item': 'Item',
+      'empresa': 'Empresa',
+      'fecha': 'Fecha',
+      'nro_factura': 'N° Factura',
+      'fecha_baja': 'Fecha Baja',
+      'motivo_cambio': 'Motivo Cambio',
+      'fecha_cambio': 'Fecha Cambio',
+      'lugar_cambio': 'Lugar Cambio',
+      'responsable_actualizacion': 'Responsable Actualización',
+      'fecha_ultima_modificacion': 'Última Modificación'
+    };
+    
+    return nombres[columna.toLowerCase()] || 
+           columna.replace(/_/g, ' ')
+                 .replace(/\b\w/g, l => l.toUpperCase());
+  };
+
+  // Detectar automáticamente las columnas disponibles (excluyendo las básicas)
+  const columnasAdicionales = useMemo(() => {
+  if (!salas.length) return [];
+  
+  const todasLasColumnas = new Set();
+  
+  // Recorrer todas las filas para encontrar todas las columnas posibles
+  salas.forEach(row => {
+    Object.keys(row).forEach(key => {
+      // Excluir columnas básicas y columnas internas
+      const columnasBasicas = [
+        'id', 'raw', 'id_material', 'material', 'cantidad', 'estado', 
+        'descripcion', 'observaciones', 'descripcion_material',
+        'sala', 'fecha_incorporacion', 'responsable_incorporacion',
+        'fecha_baja', 'motivo_cambio', 'fecha_cambio', 'lugar_cambio',
+        'responsable_actualizacion', 'fecha_ultima_modificacion',
+        'item', 'empresa', 'fecha', 'nro_factura' // EXCLUIR ESTAS COLUMNAS QUE YA SON FIJAS
+      ];
+      if (!columnasBasicas.includes(key.toLowerCase())) {
+        todasLasColumnas.add(key);
+      }
+    });
+  });
+  
+  return Array.from(todasLasColumnas);
+}, [salas]);
+
+  // Normaliza las filas a lo esencial - FILTRANDO ELEMENTOS CON ESTADO "CREAR SALA"
+  const rows = useMemo(() => {
+    return (Array.isArray(salas) ? salas : [])
+      .map((row, idx) => {
+        const id = row.id ?? `row-${idx}`;
+        return {
+          id,
+          raw: row,
+          material: resolveNombreMaterial(row),
+          cantidad: getVal(row, ["cantidad", "CANTIDAD"]),
+          estado: getVal(row, ["estado", "ESTADO"]),
+          descripcion: getVal(row, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]) || "-",
+          observaciones: getVal(row, ["observaciones", "OBSERVACIONES"]),
+          responsable_actualizacion: resolverNombreUsuario(row),
+          sala: getVal(row, ["sala", "SALA"]), // Agregar sala para filtros
+        };
+      });
+  }, [salas, materialMap, usuarioMap]);
+
+  // Filtrar datos
+  const datosFiltrados = useMemo(() => {
+    let filtrados = rows.filter(r => fmt(r.estado).toLowerCase() !== "crear sala");
+
+    if (filtroSala) {
+      filtrados = filtrados.filter(r => 
+        r.sala?.toLowerCase().includes(filtroSala.toLowerCase())
+      );
+    }
+
+    if (filtroEstado) {
+      filtrados = filtrados.filter(r => 
+        r.estado?.toLowerCase().includes(filtroEstado.toLowerCase())
+      );
+    }
+
+    if (filtroResponsable) {
+      filtrados = filtrados.filter(r => 
+        r.responsable_actualizacion?.toLowerCase().includes(filtroResponsable.toLowerCase())
+      );
+    }
+
+    // Ordenar los materiales mostrados por nombre de material (alfabético, case-insensitive)
+    filtrados.sort((a, b) => {
+      const ma = String(a.material || "");
+      const mb = String(b.material || "");
+      return ma.localeCompare(mb, "es", { sensitivity: "base" });
+    });
+
+    return filtrados;
+  }, [rows, filtroSala, filtroEstado, filtroResponsable]);
+
+  // Paginación
+  const indiceInicio = (paginaActual - 1) * materialesPorPagina;
+  const indiceFin = indiceInicio + materialesPorPagina;
+  const materialesVisibles = datosFiltrados.slice(indiceInicio, indiceFin);
+
+  // Obtener valores únicos para los filtros
+  const salasUnicas = useMemo(() => {
+    const salasSet = new Set();
+    rows.forEach(r => {
+      if (r.sala) salasSet.add(r.sala);
+    });
+    return Array.from(salasSet).sort((a, b) => String(a).localeCompare(String(b), "es", { sensitivity: "base" }));
+  }, [rows]);
+
+  const estadosUnicos = useMemo(() => {
+    const estadosSet = new Set();
+    rows.forEach(r => {
+      if (r.estado) estadosSet.add(r.estado);
+    });
+    return Array.from(estadosSet).sort((a, b) => String(a).localeCompare(String(b), "es", { sensitivity: "base" }));
+  }, [rows]);
+
+  const responsablesUnicos = useMemo(() => {
+    const responsablesSet = new Set();
+    rows.forEach(r => {
+      if (r.responsable_actualizacion) responsablesSet.add(r.responsable_actualizacion);
+    });
+    return Array.from(responsablesSet).sort((a, b) => String(a).localeCompare(String(b), "es", { sensitivity: "base" }));
+  }, [rows]);
+
+  // Cargar salas disponibles para transferir
+  useEffect(() => {
+    fetch("http://127.0.0.1:5000/salas/todas")
+      .then((res) => res.json())
+      .then((data) => {
+        const arr = Array.isArray(data) ? data : [];
+        const seen = new Set();
+        const filtradas = arr.filter((s) => {
+          const nombre = s.sala || s.SALA;
+          if (!nombre) return false;
+          if (seen.has(nombre)) return false;
+          seen.add(nombre);
+          return true;
+        });
+        // Ordenar salas disponibles alfabéticamente antes de setear
+        filtradas.sort((a, b) => {
+          const na = String(a.sala || a.SALA || "");
+          const nb = String(b.sala || b.SALA || "");
+          return na.localeCompare(nb, "es", { sensitivity: "base" });
+        });
+        setSalasDisponibles(filtradas);
+      })
+      .catch((err) => console.error("Error cargando salas:", err));
+  }, []);
+
+  // Cargar usuarios para edición
+  useEffect(() => {
+    fetch("http://127.0.0.1:5000/usuarios")
+      .then((res) => res.json())
+      .then((data) => Array.isArray(data) && setUsuarios(data))
+      .catch(() => setUsuarios([]));
+  }, []);
+
+  // Cargar materiales disponibles
+  useEffect(() => {
+    fetch("http://127.0.0.1:5000/materiales")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setMaterialesDisponibles(data);
+        }
+      })
+      .catch((err) => console.error("Error cargando materiales:", err));
+  }, []);
+
+  // Abrir modal de transferencia para una fila
+  const onTransferClick = (row) => {
+    setFilaSeleccionada(row.raw || row);
+    setMotivoCambio("");
+    setLugarCambio(getVal(row.raw || row, ["sala", "SALA"]) || "");
+    setModalTransferVisible(true);
+  };
+
+  // Confirmar transferencia (PUT /salas/editar/:id)
+  const handleTransferSubmit = async () => {
+    if (!filaSeleccionada) return;
+
+    const hoy = new Date();
+    const fechaISO = hoy.toISOString().split("T")[0];
+
+    try {
+      const res = await fetch(
+        `http://127.0.0.1:5000/salas/editar/${filaSeleccionada.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            motivo_cambio: motivoCambio,
+            fecha_cambio: fechaISO,
+            lugar_cambio: lugarCambio,
+            fecha_ultima_modificacion: fechaISO,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "No se pudo transferir");
+      
+      // Registrar en historial
+      await registrarEnHistorial("transferir_material", {
+        sala: lugarCambio,
+        material_id: filaSeleccionada.id_material,
+        material_nombre: materialMap[filaSeleccionada.id_material],
+        detalles: `Transferido de ${filaSeleccionada.sala} a ${lugarCambio}. Motivo: ${motivoCambio}`
+      });
+      
+      if (onSalaActualizada) {
+        onSalaActualizada();
+      }
+      
+      setModalVisible(false);
+      setModalTransferVisible(false);
+    } catch (err) {
+      console.error("Error al transferir:", err);
+      alert("No se pudo transferir este registro");
+    }
+  };
+
+  // Abrir modal de edición
+  const onEditClick = (row) => {
+    const editData = { 
+      ...row,
+      // Asegurarse de que los campos adicionales estén presentes
+      item: row.item || getVal(row, ["item", "Item"]) || "",
+      empresa: row.empresa || getVal(row, ["empresa", "Empresa"]) || "",
+      fecha: row.fecha || getVal(row, ["fecha", "Fecha"]) || "",
+      nro_factura: row.nro_factura || getVal(row, ["nro_factura", "nº de Factura"]) || ""
+    };
+
+    // Agregar columnas adicionales dinámicamente
+    columnasAdicionales.forEach(col => {
+      if (!editData.hasOwnProperty(col)) {
+        editData[col] = getVal(row, [col]) || "";
+      }
+    });
+
+    setEditForm(editData);
+    setModalEditVisible(true);
+  };
+
+  // Guardar edición - CORREGIDO: Ahora incluye todos los campos
+  const handleEditSubmit = async () => {
+    if (!editForm || !editForm.id) return;
+
+    try {
+      // Preparar datos para enviar (incluyendo columnas adicionales)
+      const datosEnvio = {
+        descripcion_material: editForm.descripcion_material,
+        cantidad: editForm.cantidad,
+        estado: editForm.estado,
+        observaciones: editForm.observaciones,
+        item: editForm.item,
+        empresa: editForm.empresa,
+        fecha: editForm.fecha,
+        nro_factura: editForm.nro_factura
+      };
+
+      // Agregar columnas adicionales dinámicamente
+      columnasAdicionales.forEach(col => {
+        if (editForm.hasOwnProperty(col)) {
+          datosEnvio[col] = editForm[col];
+        }
+      });
+
+      const res = await fetch(
+        `http://127.0.0.1:5000/salas/editar_material/${editForm.id}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(datosEnvio),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "No se pudo editar");
+
+      // Registrar en historial
+      await registrarEnHistorial("editar_material", {
+        sala: editForm.sala,
+        material_id: editForm.id_material,
+        material_nombre: materialMap[editForm.id_material],
+        detalles: `Se editó el material en la sala ${editForm.sala}`
+      });
+
+      // Cerrar modales
+      setModalEditVisible(false);
+      setModalVisible(false);
+      
+      // ACTUALIZACIÓN: Llamar a onSalaActualizada para refrescar los datos del servidor
+      if (onSalaActualizada) {
+        onSalaActualizada();
+      }
+      
+      // También llamar a onEdit si existe
+      if (onEdit && typeof onEdit === "function") {
+        onEdit(editForm);
+      }
+      
+      // Limpiar estados
+      setEditForm(null);
+      setFilaSeleccionada(null);
+      
+    } catch (err) {
+      console.error("Error al editar:", err);
+      alert("No se pudo editar este registro");
+    }
+  };
+
+  // Llamada al backend para eliminar material en sala
+  const handleEliminarMaterialSala = async (row) => {
+    const fila = row?.raw || row;
+    if (!fila) return alert("Fila inválida");
+    if (!confirm("¿Seguro desea eliminar este material (cantidad -> 0)?")) return;
+
+    try {
+      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_material/${fila.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(data?.error || "No se pudo eliminar");
+
+      // Registrar en historial
+      await registrarEnHistorial("dar_baja", {
+        sala: fila.sala,
+        material_id: fila.id_material,
+        material_nombre: materialMap[fila.id_material],
+        detalles: `Se dio de baja el material de la sala`
+      });
+
+      if (onMaterialEliminado) {
+        onMaterialEliminado();
+      }
+      
+      setModalVisible(false);
+    } catch (err) {
+      console.error("Error eliminando material en sala:", err);
+      alert("Error eliminando");
+    }
+  };
+
+  // Función para crear nueva sala
+  const handleCrearSala = async () => {
+    const hoy = new Date();
+    const fechaISO = hoy.toISOString().split("T")[0];
+    const user = JSON.parse(sessionStorage.getItem("user"));
+
+    if (!crearForm.sala) {
+      alert("El campo 'Sala' es obligatorio");
+      return;
+    }
+
+    try {
+      const res = await fetch("http://127.0.0.1:5000/salas/crear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sala: crearForm.sala,
+          fecha_incorporacion: fechaISO,
+          responsable_incorporacion: user?.nombre || "Usuario",
+          id_material: crearForm.id_material || null,
+          descripcion_material: null,
+          cantidad:  null,
+          estado: "Crear Sala" || "",
+          observaciones: null,
+          item:  null,
+          empresa: null,
+          fecha: null,
+          nro_factura: null,
+          motivo_cambio: null,
+          fecha_cambio: null,
+          lugar_cambio: null,
+          responsable_actualizacion: crearForm.responsable_actualizacion?.id || user?.nombre || "Usuario",
+          fecha_ultima_modificacion: fechaISO
+        }),
+      });
+      
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "No se pudo crear la sala");
+
+      // Registrar en historial
+      await registrarEnHistorial("crear_sala", {
+        sala: crearForm.sala,
+        detalles: `Se creó la sala: ${crearForm.sala}`
+      });
+
+      // Cerrar modal y limpiar formulario
+      setModalCrearSalaVisible(false);
+      setCrearForm({
+        sala: "",
+        id_material: "",
+        descripcion_material: "",
+        cantidad: "",
+        estado: "",
+        observaciones: "",
+        item: "",
+        empresa: "",
+        fecha: "",
+        nro_factura: "",
+        responsable_actualizacion: ""
+      });
+
+      // Actualizar la lista de salas
+      if (onSalaActualizada) {
+        onSalaActualizada();
+      }
+
+      alert("Sala creada exitosamente");
+
+    } catch (err) {
+      console.error("Error al crear sala:", err);
+      alert("No se pudo crear la sala: " + err.message);
+    }
+  };
+
+  // Función para asignar material a una sala existente
+  const handleAsignarMaterial = async () => {
+    if (!filaSeleccionada) return;
+
+    const hoy = new Date();
+    const fechaISO = hoy.toISOString().split("T")[0];
+    const user = JSON.parse(sessionStorage.getItem("user"));
+
+    // Validar campos requeridos
+    if (!asignarForm.id_material) {
+      alert("El campo 'Material' es obligatorio");
+      return;
+    }
+
+    try {
+      // Preparar datos para enviar (incluyendo columnas adicionales)
+      const datosEnvio = {
+        sala: getVal(filaSeleccionada, ["sala", "SALA"]), // Toma la sala de la fila seleccionada
+        fecha_incorporacion: fechaISO,
+        responsable_incorporacion: user?.nombre || "Usuario",
+        id_material: asignarForm.id_material,
+        descripcion_material: asignarForm.descripcion_material || "",
+        cantidad: asignarForm.cantidad || 0,
+        estado: asignarForm.estado || "",
+        observaciones: asignarForm.observaciones || "",
+        item: asignarForm.item || "",
+        empresa: asignarForm.empresa || "",
+        fecha: asignarForm.fecha || null,
+        nro_factura: asignarForm.nro_factura || "",
+        motivo_cambio: null,
+        fecha_cambio: null,
+        lugar_cambio: null,
+        // Toma el responsable de actualización de la sala existente
+        responsable_actualizacion: getVal(filaSeleccionada, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]) || user?.nombre || "Usuario",
+        fecha_ultima_modificacion: fechaISO
+      };
+
+      // Agregar columnas adicionales dinámicamente
+      columnasAdicionales.forEach(col => {
+        if (asignarForm.hasOwnProperty(col)) {
+          datosEnvio[col] = asignarForm[col];
+        }
+      });
+
+      const res = await fetch("http://127.0.0.1:5000/salas/crear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(datosEnvio),
+      });
+      
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "No se pudo asignar el material");
+
+      // Registrar en historial
+      await registrarEnHistorial("asignar_material", {
+        sala: getVal(filaSeleccionada, ["sala", "SALA"]),
+        material_id: asignarForm.id_material,
+        material_nombre: materialesDisponibles.find(m => m.id == asignarForm.id_material)?.nombre_especies,
+        detalles: `Se asignó material ID ${asignarForm.id_material} a la sala`
+      });
+
+      // Cerrar modal y limpiar formulario
+      setModalAsignarMaterialVisible(false);
+      setAsignarForm({
+        id_material: "",
+        descripcion_material: "",
+        cantidad: "",
+        estado: "",
+        observaciones: "",
+        item: "",
+        empresa: "",
+        fecha: "",
+        nro_factura: "",
+        // Limpiar también las columnas adicionales
+        ...Object.fromEntries(columnasAdicionales.map(col => [col, ""]))
+      });
+
+      // Actualizar la lista de salas
+      if (onSalaActualizada) {
+        onSalaActualizada();
+      }
+
+      alert("Material asignado exitosamente");
+
+    } catch (err) {
+      console.error("Error al asignar material:", err);
+      alert("No se pudo asignar el material: " + err.message);
+    }
+  };
+
+  // Función para manejar cambios en el formulario de crear sala
+  const handleCrearFormChange = (field, value) => {
+    setCrearForm(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  // Función para manejar cambios en el formulario de asignar material
+  const handleAsignarFormChange = (field, value) => {
+    setAsignarForm(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  // Función para manejar cambios en el formulario de edición
+  const handleEditFormChange = (field, value) => {
+    setEditForm(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  // Abrir modal para crear sala
+  const abrirModalCrearSala = () => {
+    setCrearForm({
+      sala: "",
+      id_material: "",
+      descripcion_material: "",
+      cantidad: "",
+      estado: "",
+      observaciones: "",
+      item: "",
+      empresa: "",
+      fecha: "",
+      nro_factura: "",
+      responsable_actualizacion: ""
+    });
+    setModalCrearSalaVisible(true);
+  };
+
+  // Abrir modal para asignar material
+  const abrirModalAsignarMaterial = (row) => {
+    setFilaSeleccionada(row.raw || row);
+    setAsignarForm({
+      id_material: "",
+      descripcion_material: "",
+      cantidad: "",
+      estado: "",
+      observaciones: "",
+      item: "",
+      empresa: "",
+      fecha: "",
+      nro_factura: "",
+      // Inicializar columnas adicionales vacías
+      ...Object.fromEntries(columnasAdicionales.map(col => [col, ""]))
+    });
+    setModalAsignarMaterialVisible(true);
+  };
+
+  // Función para limpiar filtros
+  const limpiarFiltros = () => {
+    setFiltroSala("");
+    setFiltroEstado("");
+    setFiltroResponsable("");
+    setPaginaActual(1);
+  };
+
+  if (!rows.length) {
+    return (
+      <div className="salas-table-card">
+        <div className="salas-table-header">
+          <h3>Inventario de Salas</h3>
+          <button 
+            className="btn btn-primary"
+            onClick={abrirModalCrearSala}
+          >
+            + Agregar Salas
+          </button>
+        </div>
+        <p className="empty">No hay registros</p>
+      </div>
+    );
+  }
+
+  // Encabezado contextual
+  const esTodasLasSalas = salas.length > 0 && salas.some(s => s.sala && s.sala !== salas[0].sala);
+  const tituloSala = esTodasLasSalas ? "Inventario de Salas" : (getVal(rows[0]?.raw, ["sala", "SALA"]) || "Inventario de salas");
+
+  return (
+    <div className="salas-table-card">
+      {/* Header con botón para crear sala (solo en vista de todas las salas) */}
+      <div className="salas-table-header">
+        <h3 style={{ padding: "14px", margin: 0 }}>{tituloSala}</h3>
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          {/* Botón de Asignar Material - solo visible si el usuario es responsable de alguna sala */}
+          {!esTodasLasSalas && (usuarioEsResponsableDeAlgunaSala || usuarioActual?.perfil === "dirección") && (
+            <button
+              className="btn btn-secondary"
+              onClick={() => {
+                // En vista de sala individual, usar la primera fila
+                abrirModalAsignarMaterial(rows[0].raw);
+              }}
+              title="Asignar material a esta sala"
+            >
+              + Asignar Material
+            </button>
+          )}
+          
+          {/* Botón de Agregar Sala - solo en vista de todas las salas */}
+          {esTodasLasSalas && (
+            <button 
+              className="btn btn-primary"
+              onClick={abrirModalCrearSala}
+            >
+              + Agregar Sala
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filtros - solo mostrar en vista de todas las salas */}
+      {esTodasLasSalas && (
+        <div className="filters-container">
+          <div className="filter-group">
+            <label>Filtrar por sala:</label>
+            <select
+              value={filtroSala}
+              onChange={(e) => {
+                setFiltroSala(e.target.value);
+                setPaginaActual(1);
+              }}
+            >
+              <option value="">Todas las salas</option>
+              {salasUnicas.map(sala => (
+                <option key={sala} value={sala}>
+                  {sala}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="filter-group">
+            <label>Filtrar por estado:</label>
+            <select
+              value={filtroEstado}
+              onChange={(e) => {
+                setFiltroEstado(e.target.value);
+                setPaginaActual(1);
+              }}
+            >
+              <option value="">Todos los estados</option>
+              {estadosUnicos.map(estado => (
+                <option key={estado} value={estado}>
+                  {estado}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="filter-group">
+            <label>Filtrar por responsable:</label>
+            <select
+              value={filtroResponsable}
+              onChange={(e) => {
+                setFiltroResponsable(e.target.value);
+                setPaginaActual(1);
+              }}
+            >
+              <option value="">Todos los responsables</option>
+              {responsablesUnicos.map(responsable => (
+                <option key={responsable} value={responsable}>
+                  {responsable}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="filter-info">
+            Mostrando {materialesVisibles.length} de {datosFiltrados.length} registros
+            {(filtroSala || filtroEstado || filtroResponsable) && (
+              <button 
+                className="btn-clear-filters"
+                onClick={limpiarFiltros}
+                style={{
+                  marginLeft: '10px',
+                  background: 'transparent',
+                  border: '1px solid #dc3545',
+                  color: '#dc3545',
+                  borderRadius: '4px',
+                  padding: '2px 8px',
+                  fontSize: '12px',
+                  cursor: 'pointer'
+                }}
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      
+      <div className="salas-table-scroll">
+        <table className="salas-table">
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th style={{ textAlign: "right", width: 100 }}>Cantidad</th>
+              <th style={{ width: 140 }}>Estado</th>
+              <th>Descripción</th>
+              <th>Observaciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {materialesVisibles.length === 0 ? (
+              <tr>
+                <td colSpan="5" className="empty">
+                  {datosFiltrados.length === 0 ? 
+                    "No hay registros" : 
+                    "No se encontraron registros con los filtros aplicados"
+                  }
+                </td>
+              </tr>
+            ) : (
+              materialesVisibles.map((r) => {
+                let estado = fmt(r.estado).toLowerCase();
+                let estadoClass = "estado-pill ";
+                if (estado === "bueno") estadoClass += "estado-bueno";
+                else if (estado === "regular") estadoClass += "estado-regular";
+                else if (estado === "malo") estadoClass += "estado-malo";
+                else if (estado === "dado de baja") estadoClass += "estado-baja";
+                else estadoClass += "";
+                return (
+                  <tr
+                    key={r.id}
+                    className="selectable-row"
+                    onClick={() => {
+                      setFilaSeleccionada(r.raw);
+                      setModalVisible(true);
+                    }}
+                    style={{ cursor: "pointer" }}
+                    title="Ver detalles"
+                  >
+                    <td>{r.material}</td>
+                    <td style={{ textAlign: "right" }}>{fmt(r.cantidad)}</td>
+                    <td><span className={estadoClass}>{fmt(r.estado)}</span></td>
+                    <td>{fmt(r.descripcion)}</td>
+                    <td>{fmt(r.observaciones)}</td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Paginación */}
+      <div className="pagination" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", margin: "15px 0" }}>
+        <button
+          className="btn btn-ghost"
+          disabled={paginaActual === 1}
+          onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
+        >
+          ← Anterior
+        </button>
+
+        <span>
+          Página {paginaActual} de {Math.max(1, Math.ceil(datosFiltrados.length / materialesPorPagina))}
+        </span>
+
+        <button
+          className="btn btn-ghost"
+          disabled={indiceFin >= datosFiltrados.length}
+          onClick={() => setPaginaActual(p => p + 1)}
+        >
+          Siguiente →
+        </button>
+      </div>
+
+      {/* Los modales permanecen igual... */}
+      {/* Modal de detalles */}
+      {modalVisible && filaSeleccionada && (
+        <div className="modal-backdrop" onClick={() => setModalVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>Detalles del material</h3>
+            <div className="details-grid">
+              <div className="details-item"><b>Sala:</b> {fmt(getVal(filaSeleccionada, ["sala", "SALA"]))}</div>
+              <div className="details-item"><b>Material:</b> {fmt(resolveNombreMaterial(filaSeleccionada))}</div>
+              <div className="details-item"><b>Cantidad:</b> {fmt(getVal(filaSeleccionada, ["cantidad", "CANTIDAD"]))}</div>
+              <div className="details-item"><b>Estado:</b> {fmt(getVal(filaSeleccionada, ["estado", "ESTADO"]))}</div>
+              <div className="details-item"><b>Descripción:</b> {fmt(getVal(filaSeleccionada, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]))}</div>
+              <div className="details-item"><b>Observaciones:</b> {fmt(getVal(filaSeleccionada, ["observaciones", "OBSERVACIONES"]))}</div>
+              <div className="details-item"><b>Fecha incorporación:</b> {fmt(getVal(filaSeleccionada, ["fecha_incorporacion", "FECHA DE INCORPORACION"]))}</div>
+              <div className="details-item"><b>Responsable incorporación:</b> {fmt(getVal(filaSeleccionada, ["responsable_incorporacion", "RESPONSABLE DE LA INCORORACIÓN"]))}</div>
+              <div className="details-item"><b>Item:</b> {fmt(getVal(filaSeleccionada, ["item", "Item"]))}</div>
+              <div className="details-item"><b>Empresa:</b> {fmt(getVal(filaSeleccionada, ["empresa", "Empresa"]))}</div>
+              <div className="details-item"><b>Fecha:</b> {fmt(getVal(filaSeleccionada, ["fecha", "Fecha"]))}</div>
+              <div className="details-item"><b>N° Factura:</b> {fmt(getVal(filaSeleccionada, ["nro_factura", "nº de Factura"]))}</div>
+              <div className="details-item"><b>Fecha baja:</b> {fmt(getVal(filaSeleccionada, ["fecha_baja", "FECHA DE BAJA"]))}</div>
+              <div className="details-item"><b>Motivo de cambio:</b> {fmt(getVal(filaSeleccionada, ["motivo_cambio", "MOTIVO DE CAMBIO"]))}</div>
+              <div className="details-item"><b>Fecha de cambio:</b> {fmt(getVal(filaSeleccionada, ["fecha_cambio", "FECHA DE CAMBIO"]))}</div>
+              <div className="details-item"><b>Lugar de cambio:</b> {fmt(getVal(filaSeleccionada, ["lugar_cambio", "LUGAR DE CAMBIO"]))}</div>
+              <div className="details-item"><b>Responsable actualización:</b> {fmt(resolverNombreUsuario(filaSeleccionada))}</div>
+              <div className="details-item"><b>Última modificación:</b> {fmt(getVal(filaSeleccionada, ["fecha_ultima_modificacion", "FECHA DE ULTIMA MODIFICACION DEL ELEMENTO"]))}</div>
+              <div className="details-item"><b>ID material:</b> {fmt(filaSeleccionada?.id_material)}</div>
+              {/* Mostrar columnas adicionales dinámicas */}
+              {columnasAdicionales.map(col => (
+                <div key={col} className="details-item">
+                  <b>{formatearNombreColumna(col)}:</b> {fmt(getVal(filaSeleccionada, [col]))}
+                </div>
+              ))}
+            </div>
+            <div className="details-actions">
+              {/* Botón Editar - solo visible si el usuario es responsable de esta sala */}
+              {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && (
+                <button className="btn btn-primary" onClick={() => onEditClick(filaSeleccionada)}>Editar</button>
+              )}
+              
+              {/* Botón Transferir - solo visible si el usuario es responsable de esta sala */}
+              {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && (
+                <button className="btn btn-ghost" onClick={() => { setModalVisible(false); onTransferClick(filaSeleccionada); }}>Transferir</button>
+              )}
+              
+              {/* Botón Dar de Baja - solo visible si el usuario es responsable de esta sala y el estado no es "Dado de baja" */}
+              {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && filaSeleccionada.estado !== "Dado de baja" && (
+                <button className="btn btn-danger" onClick={() => onDelete ? onDelete(filaSeleccionada) : handleEliminarMaterialSala(filaSeleccionada)} disabled={filaSeleccionada.estado == "Dado de baja"}>
+                  Dar de baja
+                </button>
+              )}
+              
+              <button className="btn" onClick={() => setModalVisible(false)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de transferencia */}
+      {modalTransferVisible && filaSeleccionada && (
+        <div className="modal-backdrop" onClick={() => setModalTransferVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>Transferir material</h3>
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>Motivo de cambio</label>
+              <input
+                type="text"
+                value={motivoCambio}
+                onChange={(e) => setMotivoCambio(e.target.value)}
+                placeholder="Escribe el motivo"
+                style={{ width: "100%", padding: "7px", borderRadius: "6px", border: "1px solid #ccc" }}
+              />
+            </div>
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>Nueva sala</label>
+              <select
+                value={lugarCambio}
+                onChange={(e) => setLugarCambio(e.target.value)}
+                style={{ width: "100%", padding: "7px", borderRadius: "6px", border: "1px solid #ccc" }}
+              >
+                {salasDisponibles.map((s) => (
+                  <option key={s.id} value={s.sala}>
+                    {s.sala}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="details-actions">
+              <button className="btn btn-ghost" onClick={() => setModalTransferVisible(false)}>
+                Cancelar
+              </button>
+              <button className="btn btn-primary" onClick={async () => { await handleTransferSubmit(); setModalTransferVisible(false); }}>
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de edición de material - AHORA INCLUYE CAMPOS DINÁMICOS */}
+      {modalEditVisible && editForm && (
+        <div className="modal-backdrop" onClick={() => setModalEditVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <h3>Editar material</h3>
+
+            <div className="field">
+              <label>Descripción</label>
+              <textarea
+                name="descripcion_material"
+                value={editForm.descripcion_material || ""}
+                onChange={e => handleEditFormChange("descripcion_material", e.target.value)}
+                rows={3}
+                style={{ width: "100%", resize: "vertical" }}
+              />
+            </div>
+
+            <div className="field">
+              <label>Cantidad</label>
+              <input
+                name="cantidad"
+                type="number"
+                value={editForm.cantidad ?? ""}
+                onChange={e => handleEditFormChange("cantidad", e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label>Estado</label>
+              <select name="estado" value={editForm.estado || ""} onChange={e => handleEditFormChange("estado", e.target.value)}>
+                <option value="">Selecciona estado</option>
+                <option value="Bueno">Bueno</option>
+                <option value="Regular">Regular</option>
+                <option value="Malo">Malo</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label>Observaciones</label>
+              <textarea
+                name="observaciones"
+                value={editForm.observaciones || ""}
+                onChange={e => handleEditFormChange("observaciones", e.target.value)}
+                rows={3}
+                style={{ width: "100%", resize: "vertical" }}
+              />
+            </div>
+
+            <div className="field">
+              <label>Item</label>
+              <input
+                name="item"
+                type="text"
+                value={editForm.item || ""}
+                onChange={e => handleEditFormChange("item", e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label>Empresa</label>
+              <input
+                name="empresa"
+                type="text"
+                value={editForm.empresa || ""}
+                onChange={e => handleEditFormChange("empresa", e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label>Fecha</label>
+              <input
+                name="fecha"
+                type="date"
+                value={editForm.fecha ? formatDateInput(editForm.fecha) : ""}
+                onChange={e => handleEditFormChange("fecha", e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label>N° Factura</label>
+              <input
+                name="nro_factura"
+                type="text"
+                value={editForm.nro_factura || ""}
+                onChange={e => handleEditFormChange("nro_factura", e.target.value)}
+              />
+            </div>
+
+            {/* Campos adicionales dinámicos */}
+            {columnasAdicionales.map(col => (
+              <div key={col} className="field">
+                <label>{formatearNombreColumna(col)}</label>
+                <input
+                  type="text"
+                  value={editForm[col] || ""}
+                  onChange={e => handleEditFormChange(col, e.target.value)}
+                  placeholder={`Ingrese ${formatearNombreColumna(col).toLowerCase()}`}
+                />
+              </div>
+            ))}
+
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setModalEditVisible(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handleEditSubmit}>Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para crear nueva sala */}
+      {modalCrearSalaVisible && (
+        <div className="modal-backdrop" onClick={() => setModalCrearSalaVisible(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <h3>Crear Nueva Sala</h3>
+            
+            <div className="form-grid">
+              <div className="field">
+                <label>Sala *</label>
+                <input
+                  type="text"
+                  value={crearForm.sala}
+                  onChange={(e) => handleCrearFormChange("sala", e.target.value)}
+                  placeholder="Nombre de la sala"
+                  required
+                />
+              </div>
+
+              <div className="field">
+                <label>Responsable de actualización</label>
+                <select
+                  value={crearForm.responsable_actualizacion ? JSON.stringify(crearForm.responsable_actualizacion) : ""}
+                  onChange={(e) => {
+                    const usuarioSeleccionado = e.target.value ? JSON.parse(e.target.value) : null;
+                    handleCrearFormChange("responsable_actualizacion", usuarioSeleccionado);
+                  }}
+                >
+                  <option value="">Selecciona responsable</option>
+                  {usuarios.map((usuario) => (
+                    <option key={usuario.id} value={JSON.stringify(usuario)}> {/* Objeto completo */}
+                      {usuario.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setModalCrearSalaVisible(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handleCrearSala}>Crear Sala</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal para asignar material a sala existente - AHORA INCLUYE CAMPOS DINÁMICOS */}
+      {modalAsignarMaterialVisible && filaSeleccionada && (
+        <div className="modal-backdrop" onClick={() => setModalAsignarMaterialVisible(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <h3>Asignar Material a Sala</h3>
+            <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
+              <div><strong>Sala:</strong> {getVal(filaSeleccionada, ["sala", "SALA"])}</div>
+              <div><strong>Responsable de actualización:</strong> {resolverNombreUsuario(filaSeleccionada) || "Usuario"}</div>
+            </div>
+            
+            <div className="form-grid">
+              <div className="field">
+                <label>Material *</label>
+                <select
+                  value={asignarForm.id_material}
+                  onChange={(e) => handleAsignarFormChange("id_material", e.target.value)}
+                  required
+                >
+                  <option value="">Selecciona un material</option>
+                  {materialesDisponibles.map((material) => (
+                    <option key={material.id} value={material.id}>
+                      {material.nombre_especies || `Material ${material.id}`}
+                    </option>
+                  ))}
+                </select>
+                {asignarForm.id_material && (
+                  <div style={{ fontSize: '12px', color: '#666', marginTop: '4px' }}>
+                    ID del material: {asignarForm.id_material}
+                  </div>
+                )}
+              </div>
+
+              <div className="field">
+                <label>Descripción del material</label>
+                <textarea
+                  value={asignarForm.descripcion_material}
+                  onChange={(e) => handleAsignarFormChange("descripcion_material", e.target.value)}
+                  rows={2}
+                  placeholder="Descripción del material"
+                />
+              </div>
+
+              <div className="field">
+                <label>Cantidad</label>
+                <input
+                  type="number"
+                  value={asignarForm.cantidad}
+                  onChange={(e) => handleAsignarFormChange("cantidad", e.target.value)}
+                  placeholder="0"
+                  min="0"
+                />
+              </div>
+
+              <div className="field">
+                <label>Estado</label>
+                <select
+                  value={asignarForm.estado}
+                  onChange={(e) => handleAsignarFormChange("estado", e.target.value)}
+                >
+                  <option value="">Selecciona estado</option>
+                  <option value="Bueno">Bueno</option>
+                  <option value="Regular">Regular</option>
+                  <option value="Malo">Malo</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label>Observaciones</label>
+                <textarea
+                  value={asignarForm.observaciones}
+                  onChange={(e) => handleAsignarFormChange("observaciones", e.target.value)}
+                  rows={2}
+                  placeholder="Observaciones"
+                />
+              </div>
+
+              <div className="field">
+                <label>Item</label>
+                <input
+                  type="text"
+                  value={asignarForm.item}
+                  onChange={(e) => handleAsignarFormChange("item", e.target.value)}
+                  placeholder="Item"
+                />
+              </div>
+
+              <div className="field">
+                <label>Empresa</label>
+                <input
+                  type="text"
+                  value={asignarForm.empresa}
+                  onChange={(e) => handleAsignarFormChange("empresa", e.target.value)}
+                  placeholder="Empresa"
+                />
+              </div>
+
+              <div className="field">
+                <label>Fecha</label>
+                <input
+                  type="date"
+                  value={asignarForm.fecha}
+                  onChange={(e) => handleAsignarFormChange("fecha", e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label>N° Factura</label>
+                <input
+                  type="text"
+                  value={asignarForm.nro_factura}
+                  onChange={(e) => handleAsignarFormChange("nro_factura", e.target.value)}
+                  placeholder="Número de factura"
+                />
+              </div>
+
+              {/* Campos adicionales dinámicos */}
+              {columnasAdicionales.map(col => (
+                <div key={col} className="field">
+                  <label>{formatearNombreColumna(col)}</label>
+                  <input
+                    type="text"
+                    value={asignarForm[col] || ""}
+                    onChange={e => handleAsignarFormChange(col, e.target.value)}
+                    placeholder={`Ingrese ${formatearNombreColumna(col).toLowerCase()}`}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={() => setModalAsignarMaterialVisible(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handleAsignarMaterial}>Asignar Material</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>  
+  );
+}
+
+// Formatear fecha a dd-mm-yy
+function formatDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+
+// Formatear fecha a yyyy-mm-dd para input type date
+function formatDateInput(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}

@@ -1,0 +1,177 @@
+/* ------- Layout ------- */
+.dashboard-layout {
+    display: flex;
+    min-height: 100vh;
+    width: 100vw;
+    overflow-x: hidden;
+}
+
+.dashboard-content {
+    flex: 1;
+    padding: 24px;
+    position: relative;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(202, 17, 165, 0.06);
+    width: calc(100vw - 220px);
+    max-width: none;
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    margin-left: 0; /* Inicialmente 0 cuando sidebar está cerrada */
+    margin-top: 0;
+    transition: margin-left 0.3s ease; /* Transición suave */
+}
+
+/* Cuando el sidebar está abierto */
+.sidebar-open .dashboard-content {
+    margin-left: 220px; /* 220px cuando sidebar está abierta */
+    width: calc(100vw - 220px); /* Ajustar el ancho también */
+}
+
+.page-title {
+    margin: 0;
+}
+
+/* ------- Sección Usuarios ------- */
+.usuarios-page {
+    display: grid;
+    gap: 16px;
+}
+
+.users-footer,
+.usuarios-wrap .users-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+
+/* ------- Botones ------- */
+.btn {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .05s ease, box-shadow .2s ease;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(0,0,0,.08);
+}
+
+.btn-primary {
+    background: linear-gradient(180deg, #e63e7c 0%, #cc316a 100%);
+    color: #fff;
+}
+
+.btn-ghost {
+    background: transparent;
+    border: 1px solid #dcdcdc;
+    color: #374151;
+}
+
+/* Botón “+ Nuevo usuario” coherente */
+.btn-add-user {
+    background: linear-gradient(180deg, #e63e7c 0%, #cc316a 100%);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 10px 16px;
+    font-weight: 700;
+}
+
+/* ------- Modal genérico ------- */
+.backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .35);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    z-index: 1000;
+}
+
+.modal {
+    width: min(520px, 96vw);
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .2);
+}
+
+.modal-title {
+    margin-top: 0;
+}
+
+/* ------- Formularios ------- */
+.form-grid {
+    display: grid;
+    gap: 14px;
+}
+
+.field {
+    display: grid;
+    gap: 6px;
+}
+
+.req {
+    color: #c22727;
+}
+
+.error-text {
+    color: #c22727;
+    margin: 0;
+}
+
+.form-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+/* ------- Radios ------- */
+.radio-group {
+    display: grid;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.radio-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: flex-start;
+    width: fit-content;
+    cursor: pointer;
+}
+
+.radio-input {
+    accent-color: #e63e7c;
+    transform: scale(1.1);
+}
+
+/* ------- Sidebar ------- */
+.sidebar-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 220px;
+  height: 100vh;
+  background: #cc316a;
+  color: white;
+  z-index: 101;
+  box-shadow: 2px 0 8px rgba(0,0,0,0.04);
+  transition: width 0.3s;
+  overflow: hidden;
+}
+
+.salas-table-card, .salas-table-scroll, .salas-table {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0;
+  box-sizing: border-box;
+}

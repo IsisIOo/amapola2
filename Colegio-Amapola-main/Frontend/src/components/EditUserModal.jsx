@@ -1,0 +1,105 @@
+import React, { useState } from "react";
+import { FiEye, FiEyeOff } from "react-icons/fi";
+
+export default function EditUserModal({ user, onClose, onSaved }) {
+  const [showPassword, setShowPassword] = useState(false);
+  const [form, setForm] = useState({ ...user });
+  const esNuevo = !user?.email;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((f) => ({ ...f, [name]: value }));
+  };
+
+  const handleSave = async () => {
+    setLoading(true);
+    setError("");
+    // Validación básica
+    if (!form.email || !form.nombre || !form.perfil || !form.contrasena) {
+      setError("Todos los campos son obligatorios");
+      setLoading(false);
+      return;
+    }
+    try {
+      let res;
+      if (esNuevo) {
+        res = await fetch("http://127.0.0.1:5000/usuarios", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        });
+      } else {
+        res = await fetch(`http://127.0.0.1:5000/usuarios/${encodeURIComponent(form.email)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        });
+      }
+      if (!res.ok) throw new Error(esNuevo ? "No se pudo crear el usuario" : "No se pudo guardar");
+      onSaved?.(form);
+      onClose();
+    } catch (e) {
+      setError(e.message || (esNuevo ? "Error al crear usuario" : "Error al guardar"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="backdrop">
+      <div className="modal" style={{ minWidth: 400 }}>
+        <h2 className="modal-title">{esNuevo ? "Crear usuario" : "Editar usuario"}</h2>
+        <div className="form-grid">
+          <div className="field">
+            <label>Email</label>
+            <input name="email" value={form.email} onChange={handleChange} disabled={!esNuevo} />
+          </div>
+          <div className="field">
+            <label>Nombre</label>
+            <input name="nombre" value={form.nombre} onChange={handleChange} />
+          </div>
+          <div className="field">
+            <label>Perfil</label>
+            <input name="perfil" value={form.perfil} onChange={handleChange} />
+          </div>
+          <div className="field" style={{ position: "relative" }}>
+            <label>Contraseña</label>
+            <input
+              name="contrasena"
+              value={form.contrasena}
+              onChange={handleChange}
+              type={showPassword ? "text" : "password"}
+              style={{ paddingRight: 32 }}
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              style={{
+                position: "absolute",   
+                right: 6,
+                top: 41,
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: 0,
+                fontSize: 18,
+                color: "#888"
+              }}
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+            >
+              {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+            </button>
+          </div>
+        </div>
+        {error && <p className="error-text">{error}</p>}
+        <div className="form-actions">
+          <button className="btn" onClick={onClose} disabled={loading}>Cancelar</button>
+          <button className="btn btn-primary" onClick={handleSave} disabled={loading}>{esNuevo ? "Crear" : "Guardar"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,170 @@
+[
+    {
+        "id": 1,
+        "nombre": "DIRECCIÓN",
+        "email": "direccion@example.com",
+        "contrasena": "password123",
+        "perfil": "dirección"
+    },
+    {
+        "id": 2,
+        "nombre": "DENISE PLATTNER",
+        "email": "denise.plattner@example.com",
+        "contrasena": "password456",
+        "perfil": "profesor"
+    },
+    {
+        "id": 3,
+        "nombre": "CLAUDIA RIOS",
+        "email": "claudia.rios@example.com",
+        "contrasena": "password789",
+        "perfil": "profesor"
+    },
+    {
+        "id": 4,
+        "nombre": "VALE FERNANDEZ",
+        "email": "vale.fernandez@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 5,
+        "nombre": "NICOLE JARAMILLO",
+        "email": "nicole.jaramillo@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 6,
+        "nombre": "CATALINA BRUNA",
+        "email": "catalina.bruna@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 7,
+        "nombre": "CAMILA AMPUERO",
+        "email": "camila.ampuero@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 8,
+        "nombre": "CAROLINA ESPINOZA",
+        "email": "carolina.espinoza@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 9,
+        "nombre": "MARIA JOSÉ",
+        "email": "maria.jose@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 10,
+        "nombre": "PAMELA GARRIDO",
+        "email": "pamela.garrido@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 11,
+        "nombre": "MARÍA JOSÉ CORTÉS",
+        "email": "maria.jose.cortes@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 12,
+        "nombre": "XIMENA CHACÓN",
+        "email": "ximena.chacon@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 13,
+        "nombre": "JENNY SECCIAS",
+        "email": "jenny.seccias@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 14,
+        "nombre": "TAMARA ESCALONA",
+        "email": "tamara.escalona@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 15,
+        "nombre": "PATRICIA PIZARRO",
+        "email": "patricia.pizarro@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 16,
+        "nombre": "PALOMA MARTINEZ",
+        "email": "paloma.martinez@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 17,
+        "nombre": "CECILIA ARRIAGADA",
+        "email": "cecilia.arriagada@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 18,
+        "nombre": "DANISSA CORTES MONRROY",
+        "email": "danissa.cortes@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 19,
+        "nombre": "ALEJANDRA TOLEDO",
+        "email": "alejandra.toledo@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 20,
+        "nombre": "ANA CANALES",
+        "email": "ana.canales@example.com",
+        "contrasena": "password123",
+        "perfil": "biblioteca"
+    },
+    {
+        "id": 21,
+        "nombre": "PARICIO ALVAREZ",
+        "email": "paricio.alvarez@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 22,
+        "nombre": "SUSANA ASTUDILLO",
+        "email": "susana.astudillo@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 23,
+        "nombre": "BARBARA MORALES",
+        "email": "barbara.morales@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    },
+    {
+        "id": 24,
+        "nombre": "JAVIERA BECERRA",
+        "email": "javiera.becerra@example.com",
+        "contrasena": "password123",
+        "perfil": "profesor"
+    }
+]
