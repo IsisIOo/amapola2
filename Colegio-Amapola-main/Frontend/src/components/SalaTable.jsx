@@ -20,6 +20,7 @@ export default function SalaTable({
   const [salasDisponibles, setSalasDisponibles] = useState([]);
   const [lugarCambio, setLugarCambio] = useState("");
   const [usuarios, setUsuarios] = useState([]);
+  const [encargadosMap, setEncargadosMap] = useState({});
   const [materialesDisponibles, setMaterialesDisponibles] = useState([]);
   const [crearForm, setCrearForm] = useState({
     sala: "",
@@ -81,20 +82,25 @@ export default function SalaTable({
   // Función para verificar si el usuario actual es responsable de alguna sala
   const usuarioEsResponsableDeAlgunaSala = useMemo(() => {
     if (!usuarioActual || !usuarioActual.id) return false;
-    
-    // Buscar si alguna sala tiene el mismo ID que el usuario actual
+
+    // Buscar si alguna sala tiene asociado al usuario como encargado según encargados.json
     return salas.some(sala => {
-      const responsableId = getVal(sala, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]);
-      return responsableId == usuarioActual.id;
+      const nombreSala = getVal(sala, ["sala", "SALA"]) || "";
+      const norm = String(nombreSala).trim().toLowerCase();
+      const encargadoId = encargadosMap?.[norm];
+      return encargadoId != null && Number(encargadoId) === Number(usuarioActual.id);
     });
-  }, [salas, usuarioActual]);
+  }, [salas, usuarioActual, encargadosMap]);
 
   // Función para verificar si el usuario actual es responsable de una sala específica
   const usuarioEsResponsableDeEstaSala = (sala) => {
     if (!usuarioActual || !usuarioActual.id) return false;
-    
-    const responsableId = getVal(sala, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]);
-    return responsableId == usuarioActual.id;
+
+    // Permitir editar solo si el usuario es el encargado según encargados.json
+    const nombreSala = getVal(sala, ["sala", "SALA"]) || getVal(sala, ["SALA", "sala"]) || "";
+    const norm = String(nombreSala).trim().toLowerCase();
+    const encargadoId = encargadosMap?.[norm];
+    return encargadoId != null && Number(encargadoId) === Number(usuarioActual.id);
   };
 
   // Función para registrar acciones en el historial
@@ -138,6 +144,22 @@ export default function SalaTable({
       return usuarioMap[idUsuario];
     }
     return getVal(row, ["nombre", "NOMBRE"]) || "Sin nombre";
+  };
+
+  // Obtener el nombre visible del responsable para una fila, priorizando encargados.json
+  const getDisplayResponsable = (r) => {
+    const raw = r?.raw || r || {};
+    const nombreSala = getVal(raw, ["sala", "SALA"]) || "";
+    const norm = String(nombreSala).trim().toLowerCase();
+    const encargadoId = encargadosMap?.[norm];
+    if (encargadoId != null) {
+      if (usuarioMap && usuarioMap[encargadoId]) return usuarioMap[encargadoId];
+      const u = usuarios.find(x => x.id === encargadoId);
+      if (u) return u.nombre || String(encargadoId);
+      return String(encargadoId);
+    }
+    // fallback: use responsable_actualizacion mapped name
+    return resolverNombreUsuario(raw);
   };
 
   // Función para formatear nombres de columnas
@@ -229,7 +251,7 @@ export default function SalaTable({
 
     if (filtroResponsable) {
       filtrados = filtrados.filter(r => 
-        r.responsable_actualizacion?.toLowerCase().includes(filtroResponsable.toLowerCase())
+        (getDisplayResponsable(r) || '').toLowerCase().includes(filtroResponsable.toLowerCase())
       );
     }
 
@@ -268,10 +290,11 @@ export default function SalaTable({
   const responsablesUnicos = useMemo(() => {
     const responsablesSet = new Set();
     rows.forEach(r => {
-      if (r.responsable_actualizacion) responsablesSet.add(r.responsable_actualizacion);
+      const nombre = getDisplayResponsable(r);
+      if (nombre) responsablesSet.add(nombre);
     });
     return Array.from(responsablesSet).sort((a, b) => String(a).localeCompare(String(b), "es", { sensitivity: "base" }));
-  }, [rows]);
+  }, [rows, encargadosMap, usuarios, usuarioMap]);
 
   // Cargar salas disponibles para transferir
   useEffect(() => {
@@ -306,6 +329,65 @@ export default function SalaTable({
       .catch(() => setUsuarios([]));
   }, []);
 
+  // Cargar encargados (si el backend expone /encargados)
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      fetch("http://127.0.0.1:5000/encargados")
+        .then(res => {
+          if (!res.ok) throw new Error('no encontrado');
+          return res.json();
+        })
+        .then(data => {
+          if (cancelled) return;
+          if (!Array.isArray(data)) return setEncargadosMap({});
+          const mapa = {};
+          data.forEach(item => {
+            if (item && item.nombre) mapa[String(item.nombre).trim().toLowerCase()] = item.encargado_id;
+          });
+          setEncargadosMap(mapa);
+        })
+        .catch(() => {
+          if (!cancelled) setEncargadosMap({});
+        });
+    };
+
+    load();
+
+    // Re-cargar si se detecta un evento de actualización global
+    const handler = () => { if (!cancelled) load(); };
+    window.addEventListener('encargados:changed', handler);
+
+    return () => { cancelled = true; window.removeEventListener('encargados:changed', handler); };
+  }, []);
+
+  const getEncargadoBySalaName = (salaNombre) => {
+    if (!salaNombre) return "-";
+    const norm = String(salaNombre).trim().toLowerCase();
+    const id = encargadosMap[norm];
+    if (id != null) {
+      if (usuarioMap && usuarioMap[id]) return usuarioMap[id];
+      const u = usuarios.find(x => x.id === id);
+      if (u) return u.nombre || String(id);
+      return String(id);
+    }
+    // fallback: try to find responsable_actualizacion in first matching sala
+    const fila = rows.find(r => (r.sala || "").toString().trim().toLowerCase() === norm);
+    if (fila) {
+      const resp = fila.raw?.responsable_actualizacion ?? fila.raw?.RESPONSABLE_DE_ACTUALIZACIÓN ?? fila.raw?.['RESPONSABLE DE ACTUALIZACIÓN'];
+      if (resp == null) return "-";
+      if (typeof resp === 'number' || /^\d+$/.test(String(resp))) {
+        const id2 = Number(resp);
+        if (usuarioMap && usuarioMap[id2]) return usuarioMap[id2];
+        const u2 = usuarios.find(x => x.id === id2);
+        if (u2) return u2.nombre || String(id2);
+        return String(id2);
+      }
+      return String(resp);
+    }
+    return "-";
+  };
+
   // Cargar materiales disponibles
   useEffect(() => {
     fetch("http://127.0.0.1:5000/materiales")
@@ -334,6 +416,7 @@ export default function SalaTable({
     const fechaISO = hoy.toISOString().split("T")[0];
 
     try {
+      const usuarioActual = JSON.parse(sessionStorage.getItem("user")) || {};
       const res = await fetch(
         `http://127.0.0.1:5000/salas/editar/${filaSeleccionada.id}`,
         {
@@ -344,6 +427,7 @@ export default function SalaTable({
             fecha_cambio: fechaISO,
             lugar_cambio: lugarCambio,
             fecha_ultima_modificacion: fechaISO,
+            responsable_actualizacion: usuarioActual.id || null,
           }),
         }
       );
@@ -415,6 +499,10 @@ export default function SalaTable({
           datosEnvio[col] = editForm[col];
         }
       });
+
+      // Añadir responsable de actualización (usuario actual de la sesión)
+      const usuarioActual = JSON.parse(sessionStorage.getItem("user")) || {};
+  datosEnvio.responsable_actualizacion = usuarioActual.id || null;
 
       const res = await fetch(
         `http://127.0.0.1:5000/salas/editar_material/${editForm.id}`,
@@ -520,7 +608,7 @@ export default function SalaTable({
           motivo_cambio: null,
           fecha_cambio: null,
           lugar_cambio: null,
-          responsable_actualizacion: crearForm.responsable_actualizacion?.id || user?.nombre || "Usuario",
+          responsable_actualizacion: crearForm.responsable_actualizacion?.id || user?.id || null,
           fecha_ultima_modificacion: fechaISO
         }),
       });
@@ -596,7 +684,7 @@ export default function SalaTable({
         fecha_cambio: null,
         lugar_cambio: null,
         // Toma el responsable de actualización de la sala existente
-        responsable_actualizacion: getVal(filaSeleccionada, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"]) || user?.nombre || "Usuario",
+  responsable_actualizacion: Number(getVal(filaSeleccionada, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"])) || user?.id || null,
         fecha_ultima_modificacion: fechaISO
       };
 
@@ -747,7 +835,16 @@ export default function SalaTable({
     <div className="salas-table-card">
       {/* Header con botón para crear sala (solo en vista de todas las salas) */}
       <div className="salas-table-header">
-        <h3 style={{ padding: "14px", margin: 0 }}>{tituloSala}</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <h3 style={{ padding: "14px", margin: 0 }}>{tituloSala}</h3>
+            {!esTodasLasSalas && (
+              <div style={{ fontSize: 12, color: '#666', marginLeft: 4 }}>
+                Encargado: {getEncargadoBySalaName(tituloSala)}
+              </div>
+            )}
+          </div>
+        </div>
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           {/* Botón de Asignar Material - solo visible si el usuario es responsable de alguna sala */}
           {!esTodasLasSalas && (usuarioEsResponsableDeAlgunaSala || usuarioActual?.perfil === "dirección") && (
@@ -894,6 +991,14 @@ export default function SalaTable({
                       setFilaSeleccionada(r.raw);
                       setModalVisible(true);
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setFilaSeleccionada(r.raw);
+                        setModalVisible(true);
+                      }
+                    }}
+                    tabIndex={0}
                     style={{ cursor: "pointer" }}
                     title="Ver detalles"
                   >
@@ -940,25 +1045,44 @@ export default function SalaTable({
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <h3>Detalles del material</h3>
             <div className="details-grid">
-              <div className="details-item"><b>Sala:</b> {fmt(getVal(filaSeleccionada, ["sala", "SALA"]))}</div>
-              <div className="details-item"><b>Material:</b> {fmt(resolveNombreMaterial(filaSeleccionada))}</div>
-              <div className="details-item"><b>Cantidad:</b> {fmt(getVal(filaSeleccionada, ["cantidad", "CANTIDAD"]))}</div>
-              <div className="details-item"><b>Estado:</b> {fmt(getVal(filaSeleccionada, ["estado", "ESTADO"]))}</div>
-              <div className="details-item"><b>Descripción:</b> {fmt(getVal(filaSeleccionada, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]))}</div>
-              <div className="details-item"><b>Observaciones:</b> {fmt(getVal(filaSeleccionada, ["observaciones", "OBSERVACIONES"]))}</div>
-              <div className="details-item"><b>Fecha incorporación:</b> {fmt(getVal(filaSeleccionada, ["fecha_incorporacion", "FECHA DE INCORPORACION"]))}</div>
-              <div className="details-item"><b>Responsable incorporación:</b> {fmt(getVal(filaSeleccionada, ["responsable_incorporacion", "RESPONSABLE DE LA INCORORACIÓN"]))}</div>
-              <div className="details-item"><b>Item:</b> {fmt(getVal(filaSeleccionada, ["item", "Item"]))}</div>
-              <div className="details-item"><b>Empresa:</b> {fmt(getVal(filaSeleccionada, ["empresa", "Empresa"]))}</div>
-              <div className="details-item"><b>Fecha:</b> {fmt(getVal(filaSeleccionada, ["fecha", "Fecha"]))}</div>
-              <div className="details-item"><b>N° Factura:</b> {fmt(getVal(filaSeleccionada, ["nro_factura", "nº de Factura"]))}</div>
-              <div className="details-item"><b>Fecha baja:</b> {fmt(getVal(filaSeleccionada, ["fecha_baja", "FECHA DE BAJA"]))}</div>
-              <div className="details-item"><b>Motivo de cambio:</b> {fmt(getVal(filaSeleccionada, ["motivo_cambio", "MOTIVO DE CAMBIO"]))}</div>
-              <div className="details-item"><b>Fecha de cambio:</b> {fmt(getVal(filaSeleccionada, ["fecha_cambio", "FECHA DE CAMBIO"]))}</div>
-              <div className="details-item"><b>Lugar de cambio:</b> {fmt(getVal(filaSeleccionada, ["lugar_cambio", "LUGAR DE CAMBIO"]))}</div>
-              <div className="details-item"><b>Responsable actualización:</b> {fmt(resolverNombreUsuario(filaSeleccionada))}</div>
-              <div className="details-item"><b>Última modificación:</b> {fmt(getVal(filaSeleccionada, ["fecha_ultima_modificacion", "FECHA DE ULTIMA MODIFICACION DEL ELEMENTO"]))}</div>
-              <div className="details-item"><b>ID material:</b> {fmt(filaSeleccionada?.id_material)}</div>
+              {/* Grupo 1: información principal */}
+              <div className="details-section">
+                <div className="details-item"><b>Cantidad:</b> {fmt(getVal(filaSeleccionada, ["cantidad", "CANTIDAD"]))}</div>
+                <div className="details-item"><b>Estado:</b> {fmt(getVal(filaSeleccionada, ["estado", "ESTADO"]))}</div>
+                <div className="details-item"><b>Descripción:</b> {fmt(getVal(filaSeleccionada, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]))}</div>
+                <div className="details-item"><b>Observaciones:</b> {fmt(getVal(filaSeleccionada, ["observaciones", "OBSERVACIONES"]))}</div>
+                <div className="details-item"><b>Fecha incorporación:</b> {fmt(getVal(filaSeleccionada, ["fecha_incorporacion", "FECHA DE INCORPORACION"]))}</div>
+                <div className="details-item"><b>Responsable incorporación:</b> {fmt(getVal(filaSeleccionada, ["responsable_incorporacion", "RESPONSABLE DE LA INCORORACIÓN"]))}</div>
+              </div>
+
+              <div style={{ height: 12 }} />
+
+              {/* Grupo 2: factura / item */}
+              <div className="details-section">
+                <div className="details-item"><b>Item:</b> {fmt(getVal(filaSeleccionada, ["item", "Item"]))}</div>
+                <div className="details-item"><b>Empresa:</b> {fmt(getVal(filaSeleccionada, ["empresa", "Empresa"]))}</div>
+                <div className="details-item"><b>Fecha:</b> {fmt(getVal(filaSeleccionada, ["fecha", "Fecha"]))}</div>
+                <div className="details-item"><b>N° Factura:</b> {fmt(getVal(filaSeleccionada, ["nro_factura", "nº de Factura"]))}</div>
+              </div>
+
+              <div style={{ height: 12 }} />
+
+              {/* Grupo 3: movimientos / bajas */}
+              <div className="details-section">
+                <div className="details-item"><b>Fecha baja:</b> {fmt(getVal(filaSeleccionada, ["fecha_baja", "FECHA DE BAJA"]))}</div>
+                <div className="details-item"><b>Motivo de cambio:</b> {fmt(getVal(filaSeleccionada, ["motivo_cambio", "MOTIVO DE CAMBIO"]))}</div>
+                <div className="details-item"><b>Fecha de cambio:</b> {fmt(getVal(filaSeleccionada, ["fecha_cambio", "FECHA DE CAMBIO"]))}</div>
+                <div className="details-item"><b>Lugar de cambio:</b> {fmt(getVal(filaSeleccionada, ["lugar_cambio", "LUGAR DE CAMBIO"]))}</div>
+              </div>
+
+              <div style={{ height: 12 }} />
+
+              {/* Grupo 4: responsable y última modificación */}
+              <div className="details-section">
+                <div className="details-item"><b>Responsable actualización:</b> {fmt(resolverNombreUsuario(filaSeleccionada))}</div>
+                <div className="details-item"><b>Última modificación:</b> {formatDateFull(getVal(filaSeleccionada, ["fecha_ultima_modificacion", "FECHA DE ULTIMA MODIFICACION DEL ELEMENTO"])) || "-"}</div>
+              </div>
+
               {/* Mostrar columnas adicionales dinámicas */}
               {columnasAdicionales.map(col => (
                 <div key={col} className="details-item">
@@ -1210,11 +1334,7 @@ export default function SalaTable({
                     </option>
                   ))}
                 </select>
-                {asignarForm.id_material && (
-                  <div style={{ fontSize: '12px', color: '#666', marginTop: '4px' }}>
-                    ID del material: {asignarForm.id_material}
-                  </div>
-                )}
+                {/* ID del material oculto en UI: información de backend */}
               </div>
 
               <div className="field">
@@ -1330,6 +1450,17 @@ function formatDate(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   return d.toLocaleDateString("es-CL", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}
+
+// Formatear fecha completa (día nombreMes año) en español, p.ej. "7 de noviembre de 2025"
+function formatDateFull(iso) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString("es-ES", { day: "2-digit", month: "long", year: "numeric" });
+  } catch (e) {
+    return String(iso);
+  }
 }
 
 // Formatear fecha a yyyy-mm-dd para input type date

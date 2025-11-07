@@ -4,6 +4,8 @@ import MaterialesTable from "./components/MaterialesTable";
 import SalaTable from "./components/SalaTable";
 import UsuariosTable from "./components/UsuariosTable";
 import HistoryTable from "./components/HistoryTable";
+import Asignaciones from "./components/asignaciones";
+import InfoGeneral from "./components/info-general";
 import EditUserModal from "./components/EditUserModal";
 import { useUi } from "./context/UiContext";
 import "./Dashboard.css";
@@ -161,8 +163,21 @@ function Dashboard({ onUserUpdate }) {
 
   const obtenerInventarioSala = async (nombreSala) => {
     try {
+      // Evitar doble-encoding: si el nombre ya contiene secuencias %xx, intentamos decodificarlo primero
+      let salaRaw = nombreSala;
+      try {
+        if (typeof nombreSala === 'string' && /%[0-9A-Fa-f]{2}/.test(nombreSala)) {
+          salaRaw = decodeURIComponent(nombreSala);
+        }
+      } catch (e) {
+        // si falla la decodificación, usar el valor original
+        salaRaw = nombreSala;
+      }
+
+      // Usar encodeURI en lugar de encodeURIComponent para preservar '/' en el path (Flask <path:>)
+      const safeName = encodeURI(salaRaw);
       const response = await fetch(
-        `http://127.0.0.1:5000/inventario/${encodeURIComponent(nombreSala)}`
+        `http://127.0.0.1:5000/inventario/${safeName}`
       );
       const data = await response.json();
       setSalaSeleccionada(Array.isArray(data) ? data : []);
@@ -222,8 +237,16 @@ function Dashboard({ onUserUpdate }) {
 
   // Restaurar vista y sala seleccionada al cargar
   useEffect(() => {
-    const vistaGuardada = localStorage.getItem("vistaActual");
-    const salaGuardada = localStorage.getItem("salaSeleccionada");
+    // Para perfiles 'biblioteca' y 'profesor' guardamos/recuperamos por usuario
+    const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
+    const vistaGuardada = isRememberedRole
+      ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
+      : localStorage.getItem("vistaActual");
+
+    const salaGuardada = isRememberedRole
+      ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
+      : localStorage.getItem("salaSeleccionada");
+
     if (vistaGuardada) setVista(vistaGuardada);
     if (salaGuardada) obtenerInventarioSala(salaGuardada);
   }, []);
@@ -233,6 +256,18 @@ function Dashboard({ onUserUpdate }) {
     localStorage.setItem("vistaActual", vista);
     if (vista === "sala" && salaSeleccionada && salaSeleccionada[0]?.sala) {
       localStorage.setItem("salaSeleccionada", salaSeleccionada[0].sala);
+    }
+    // Guardado por usuario para perfiles específicos
+    try {
+      if (user && (user.perfil === "biblioteca" || user.perfil === "profesor")) {
+        localStorage.setItem(`vistaActual_user_${user.id}`, vista);
+        if (vista === "sala" && salaSeleccionada && salaSeleccionada[0]?.sala) {
+          localStorage.setItem(`salaSeleccionada_user_${user.id}`, salaSeleccionada[0].sala);
+        }
+      }
+    } catch (e) {
+      // localStorage puede fallar en contextos restringidos; no crítico
+      console.warn('No se pudo guardar vista por usuario:', e);
     }
   }, [vista, salaSeleccionada]);
 
@@ -248,12 +283,14 @@ function Dashboard({ onUserUpdate }) {
 
   return (
     <div className={`dashboard-layout ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      {/* Nombre de la sala seleccionada (si hay) se pasa al Sidebar para marcar el item activo */}
       <Sidebar
         salas={salas}
         onChangeVista={cambiarVista}
-        onSelectSala={handleSelectSala} 
+        onSelectSala={handleSelectSala}
         isOpen={sidebarOpen}
         onToggle={handleToggleSidebar}
+        selectedSala={salaSeleccionada && Array.isArray(salaSeleccionada) && salaSeleccionada[0] ? (salaSeleccionada[0].sala || salaSeleccionada[0].SALA) : null}
       />
 
       <main className="dashboard-content">
@@ -287,6 +324,14 @@ function Dashboard({ onUserUpdate }) {
 
         {vista === "historial" && user?.perfil === "dirección" && (
           <HistoryTable />
+        )}
+
+        {vista === "asignaciones" && user?.perfil === "dirección" && (
+          <Asignaciones />
+        )}
+
+        {vista === "info-general" && (
+          <InfoGeneral />
         )}
 
         {vista === "usuarios" && user?.perfil === "dirección" && (

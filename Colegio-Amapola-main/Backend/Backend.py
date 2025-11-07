@@ -61,7 +61,7 @@ def api_listar_usuarios():
     return jsonify(usuarios)
 
 # Registrar material (Nicolás Muñoz)
-@app.route("/inventario/<sala>", methods=["POST"])
+@app.route("/inventario/<path:sala>", methods=["POST"])
 def api_registrar_material(sala):
     data = request.json
     try:
@@ -82,7 +82,7 @@ def api_registrar_material(sala):
         return jsonify({"error": str(e)}), 400
 
 # Desligar material (Nicolás Muñoz)
-@app.route("/inventario/<sala>", methods=["DELETE"])
+@app.route("/inventario/<path:sala>", methods=["DELETE"])
 def api_desligar_material(sala):
     data = request.json
     try:
@@ -98,7 +98,7 @@ def api_desligar_material(sala):
         return jsonify({"error": str(e)}), 400
 
 # Para bibliotecaria, generar una función que permita registrar un material a nombre de un profesor (Nicolás Muñoz)
-@app.route("/inventario/<sala>/asignar", methods=["POST"])
+@app.route("/inventario/<path:sala>/asignar", methods=["POST"])
 def api_asignar_material_profesor(sala):
     data = request.json
     try:
@@ -119,7 +119,7 @@ def api_asignar_material_profesor(sala):
         return jsonify({"error": str(e)}), 400
     
 # Para bibliotecaria, generar una función que permita desligar un material a nombre de un profesor (Nicolás Muñoz)
-@app.route("/inventario/<sala>/desligar", methods=["DELETE"])
+@app.route("/inventario/<path:sala>/desligar", methods=["DELETE"])
 def api_desligar_material_profesor(sala):
     data = request.json
     try:
@@ -175,6 +175,11 @@ def api_todas_salas():
                     d_ord[key] = d[key]
             datos_ordenados.append(d_ord)
 
+        # Ocultar campos internos sensibles (por ejemplo 'sala_id') antes de enviar
+        for item in datos_ordenados:
+            if isinstance(item, dict) and 'sala_id' in item:
+                del item['sala_id']
+
         # Serializa manualmente a JSON para mantener el orden de claves
         return Response(
             json.dumps(datos_ordenados, ensure_ascii=False),
@@ -208,6 +213,11 @@ def get_salas():
                         d_ord[key] = value
             datos_ordenados.append(d_ord)
 
+        # Ocultar campos internos sensibles (por ejemplo 'sala_id') antes de enviar
+        for item in datos_ordenados:
+            if isinstance(item, dict) and 'sala_id' in item:
+                del item['sala_id']
+
         return Response(
             json.dumps(datos_ordenados, ensure_ascii=False),
             mimetype="application/json"
@@ -218,7 +228,7 @@ def get_salas():
         return jsonify({"error": str(e)}), 500
 
 # Para los profesores, generar una función que permita ver el inventario de una sala como una tabla (Nicolás Muñoz)
-@app.route("/inventario/<sala>", methods=["GET"])
+@app.route("/inventario/<path:sala>", methods=["GET"])
 def api_ver_inventario_profesor(sala):
     try:
         datos = db.obtener_salas_por_sala(sala)
@@ -241,6 +251,11 @@ def api_ver_inventario_profesor(sala):
                         d_ord[key] = value
 
             datos_ordenados.append(d_ord)
+
+        # Ocultar campos internos sensibles (por ejemplo 'sala_id') antes de enviar
+        for item in datos_ordenados:
+            if isinstance(item, dict) and 'sala_id' in item:
+                del item['sala_id']
 
         return Response(
             json.dumps(datos_ordenados, ensure_ascii=False),
@@ -280,6 +295,11 @@ def api_ver_inventario_profesor_por_id(id_sala):
 
         datos_ordenados.append(d_ord)
 
+        # Ocultar sala_id si existe
+        for item in datos_ordenados:
+            if isinstance(item, dict) and 'sala_id' in item:
+                del item['sala_id']
+
         return Response(
             json.dumps(datos_ordenados, ensure_ascii=False),
             mimetype="application/json"
@@ -298,6 +318,7 @@ def api_editar_sala(id_sala):
         fecha_cambio = data.get("fecha_cambio")
         lugar_cambio = data.get("lugar_cambio")
         fecha_ultima_modificacion = data.get("fecha_ultima_modificacion")
+        responsable_actualizacion = data.get("responsable_actualizacion")
 
         # Validación
         if not any([motivo_cambio, fecha_cambio, lugar_cambio, fecha_ultima_modificacion]):
@@ -308,7 +329,8 @@ def api_editar_sala(id_sala):
             motivo_cambio,
             fecha_cambio,
             lugar_cambio,
-            fecha_ultima_modificacion
+            fecha_ultima_modificacion,
+            responsable_actualizacion
         )
 
         if not sala_actualizada:
@@ -320,6 +342,10 @@ def api_editar_sala(id_sala):
                 sala_actualizada[key] = value.strftime("%Y-%m-%d")
             elif isinstance(value, Decimal):
                 sala_actualizada[key] = float(value)
+
+        # Ocultar campo interno sala_id si existe
+        if isinstance(sala_actualizada, dict) and 'sala_id' in sala_actualizada:
+            del sala_actualizada['sala_id']
 
         return jsonify({
             "mensaje": "Sala actualizada correctamente",
@@ -363,6 +389,69 @@ def get_usuarios():
 @app.route("/images/<filename>")
 def get_image(filename):
     return send_from_directory("imagenes", filename)
+
+
+# Endpoint para devolver el contenido de Backend/encargados.json
+@app.route('/encargados', methods=['GET'])
+def api_get_encargados():
+    try:
+        ruta = os.path.join(os.path.dirname(__file__), 'encargados.json')
+        if not os.path.exists(ruta):
+            return jsonify([])
+        with open(ruta, 'r', encoding='utf8') as f:
+            datos = json.load(f)
+        return jsonify(datos)
+    except Exception as e:
+        print('Error leyendo encargados.json:', e)
+        return jsonify([])
+
+
+@app.route('/encargados/actualizar', methods=['POST'])
+def api_actualizar_encargado():
+    """
+    Actualiza o crea una entrada en Backend/encargados.json.
+    Recibe JSON { nombre: <nombre_sala>, encargado_id: <id_usuario> }
+    """
+    try:
+        data = request.get_json() or {}
+        nombre = data.get('nombre')
+        encargado_id = data.get('encargado_id')
+        if not nombre:
+            return jsonify({'error': 'Se requiere campo nombre'}), 400
+
+        ruta = os.path.join(os.path.dirname(__file__), 'encargados.json')
+        # Leer contenido existente
+        if os.path.exists(ruta):
+            with open(ruta, 'r', encoding='utf8') as f:
+                lista = json.load(f)
+        else:
+            lista = []
+
+        # Normalizar nombre para buscar coincidencias exactas en el campo "nombre"
+        nombre_norm = str(nombre).strip()
+        encontrado = False
+        for item in lista:
+            if item and str(item.get('nombre', '')).strip() == nombre_norm:
+                item['encargado_id'] = int(encargado_id) if encargado_id is not None and str(encargado_id).isdigit() else encargado_id
+                encontrado = True
+                break
+
+        if not encontrado:
+            nuevo = {
+                'id': max([it.get('id', 0) for it in lista], default=0) + 1,
+                'nombre': nombre_norm,
+                'encargado_id': int(encargado_id) if encargado_id is not None and str(encargado_id).isdigit() else encargado_id
+            }
+            lista.append(nuevo)
+
+        # Guardar de vuelta
+        with open(ruta, 'w', encoding='utf8') as f:
+            json.dump(lista, f, ensure_ascii=False, indent=4)
+
+        return jsonify({'status': 'ok', 'lista': lista}), 200
+    except Exception as e:
+        print('Error actualizando encargados.json:', e)
+        return jsonify({'error': str(e)}), 500
 
 #-------------------------------------------------------------------------------------------------------
 
@@ -574,6 +663,11 @@ def editar_sala_general(id_sala):
                 sala_actualizada[key] = value.strftime("%Y-%m-%d")
             elif isinstance(value, Decimal):
                 sala_actualizada[key] = float(value)
+
+        # Ocultar campo interno sala_id si existe
+        if isinstance(sala_actualizada, dict) and 'sala_id' in sala_actualizada:
+            del sala_actualizada['sala_id']
+
         return jsonify({
             "mensaje": "Sala actualizada correctamente",
             "sala": sala_actualizada
@@ -633,6 +727,7 @@ def api_editar_material_en_sala(id_sala):
         empresa = data.get("empresa")
         fecha = data.get("fecha")
         nro_factura = data.get("nro_factura")
+        responsable_actualizacion = data.get("responsable_actualizacion")
 
         actualizado = db.editar_material_en_sala(
             id_sala,
@@ -643,7 +738,8 @@ def api_editar_material_en_sala(id_sala):
             item=item,
             empresa=empresa,
             fecha=fecha,
-            nro_factura=nro_factura
+            nro_factura=nro_factura,
+            responsable_actualizacion=responsable_actualizacion
         )
         if actualizado:
             return jsonify({"mensaje": "Material editado exitosamente"})

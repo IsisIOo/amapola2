@@ -91,7 +91,8 @@
 }
 
 .history-row:hover {
-  background-color: #f8f9fa;
+  /* Hover más visible y coherente con la paleta azul */
+  background-color: #eaf6ff;
 }
 
 .fecha-col {
