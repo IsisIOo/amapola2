@@ -3,6 +3,7 @@ CREATE TABLE Materiales (
     nombre_especies VARCHAR(100) NOT NULL
 );
 
+
 CREATE TABLE IF NOT EXISTS historial (
     id SERIAL PRIMARY KEY,
     accion VARCHAR(100) NOT NULL,
@@ -45,12 +46,18 @@ CREATE TABLE Usuarios (
     perfil VARCHAR(50) NOT NULL
 );
 
-
 ALTER TABLE materiales
 ADD COLUMN fecha_compra DATE;
 
 ALTER TABLE materiales
 DROP COLUMN fecha_compra;
+
+CREATE TABLE IF NOT EXISTS Encargados (
+    id INTEGER PRIMARY KEY,
+    nombre VARCHAR(200) NOT NULL,
+    encargado_id INTEGER,
+    CONSTRAINT fk_encargado_usuario FOREIGN KEY (encargado_id) REFERENCES Usuarios(id) ON DELETE SET NULL
+);
 
 INSERT INTO usuarios (nombre, email, contrasena, perfil)
 SELECT nombre, email, contrasena, perfil
@@ -75,6 +82,20 @@ FROM json_populate_recordset(
     id INT,
     "NOMBRE ESPECIES" TEXT
 );
+
+INSERT INTO Encargados (id, nombre, encargado_id)
+SELECT id, nombre, encargado_id
+FROM json_populate_recordset(NULL::record,
+'[
+]'
+) AS t(id INT, nombre TEXT, encargado_id INT);
+
+ALTER TABLE Salas
+ADD COLUMN IF NOT EXISTS sala_id INT;
+
+ALTER TABLE Salas
+ADD CONSTRAINT fk_salas_encargados FOREIGN KEY (sala_id) REFERENCES Encargados(id) ON DELETE SET NULL;
+
 
 INSERT INTO Salas (
     id,

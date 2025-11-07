@@ -141,7 +141,7 @@ def obtener_sala_por_id(id_sala):
         if conn:
             conn.close()
 
-def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar_cambio=None, fecha_ultima_modificacion=None):
+def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar_cambio=None, fecha_ultima_modificacion=None, responsable_actualizacion=None):
     try:
         conn = get_connection()
         cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
@@ -152,6 +152,7 @@ def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar
                 motivo_cambio = COALESCE(%s, motivo_cambio),
                 fecha_cambio = COALESCE(%s, fecha_cambio),
                 lugar_cambio = COALESCE(%s, lugar_cambio),
+                responsable_actualizacion = COALESCE(%s, responsable_actualizacion),
                 fecha_ultima_modificacion = COALESCE(%s, NOW())
             WHERE id = %s
             RETURNING *;
@@ -161,6 +162,7 @@ def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar
             motivo_cambio,
             fecha_cambio,
             lugar_cambio,
+            responsable_actualizacion,
             fecha_ultima_modificacion,
             id_sala
         ))
@@ -497,7 +499,7 @@ def crear_material(nombre_especies):
         if conn:
             conn.close()
 
-def editar_material_en_sala(id_sala, descripcion_material=None, cantidad=None, estado=None, observaciones=None, item=None, empresa=None, fecha=None, nro_factura=None):
+def editar_material_en_sala(id_sala, descripcion_material=None, cantidad=None, estado=None, observaciones=None, item=None, empresa=None, fecha=None, nro_factura=None, responsable_actualizacion=None):
     conn = None
     cur = None
     try:
@@ -515,6 +517,7 @@ def editar_material_en_sala(id_sala, descripcion_material=None, cantidad=None, e
                 empresa = COALESCE(%s, empresa),
                 fecha = COALESCE(%s, fecha),
                 nro_factura = COALESCE(%s, nro_factura),
+                responsable_actualizacion = COALESCE(%s, responsable_actualizacion),
                 fecha_ultima_modificacion = NOW()
             WHERE id = %s
             RETURNING *;
@@ -529,6 +532,7 @@ def editar_material_en_sala(id_sala, descripcion_material=None, cantidad=None, e
             empresa,
             fecha,
             nro_factura,
+            responsable_actualizacion,
             id_sala
         ))
 

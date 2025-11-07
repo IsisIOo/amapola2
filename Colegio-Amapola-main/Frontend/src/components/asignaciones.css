@@ -1,0 +1,49 @@
+/* Estilos simples para la página de Asignaciones */
+.asignaciones-page {
+	padding: 18px;
+}
+
+.asignaciones-page h2 {
+	margin: 0 0 8px 0;
+}
+
+.asignaciones-page .muted {
+	color: #666;
+	margin-bottom: 12px;
+}
+
+.asignaciones-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.asignacion-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px;
+	background: #fff;
+	border-radius: 6px;
+	color: #222;
+}
+
+.asignacion-sala {
+	flex: 1;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.asignacion-select select {
+	padding: 6px 8px;
+	border-radius: 6px;
+}
+
+.asignacion-saving {
+	width: 90px;
+	font-size: 13px;
+	color: #888;
+}
+

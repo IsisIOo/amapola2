@@ -3,7 +3,14 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
 
 export default function EditUserModal({ user, onClose, onSaved }) {
   const [showPassword, setShowPassword] = useState(false);
-  const [form, setForm] = useState({ ...user });
+  // Roles permitidos (desplegable) - evita que el usuario escriba cualquier cosa
+  const allowedRoles = ["profesor", "biblioteca", "dirección"];
+  const [form, setForm] = useState(() => {
+    const base = { ...user };
+    // si el perfil existente no está en la lista, inicializar vacío para forzar selección
+    if (!allowedRoles.includes(base?.perfil)) base.perfil = "";
+    return base;
+  });
   const esNuevo = !user?.email;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -23,23 +30,32 @@ export default function EditUserModal({ user, onClose, onSaved }) {
       return;
     }
     try {
-      let res;
-      if (esNuevo) {
-        res = await fetch("http://127.0.0.1:5000/usuarios", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
-        });
+      // Si el componente padre nos pasó onSaved, delegamos la persistencia al padre
+      // Esto evita doble POST cuando el padre ya realiza la petición (como en Usuarios.jsx)
+      if (typeof onSaved === "function") {
+        // Permitir que el padre devuelva una promesa y esperar su resolución
+        await onSaved(form);
+        onClose();
       } else {
-        res = await fetch(`http://127.0.0.1:5000/usuarios/${encodeURIComponent(form.email)}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
-        });
+        // Comportamiento por defecto: el modal realiza la petición al backend
+        let res;
+        if (esNuevo) {
+          res = await fetch("http://127.0.0.1:5000/usuarios", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(form),
+          });
+        } else {
+          res = await fetch(`http://127.0.0.1:5000/usuarios/${encodeURIComponent(form.email)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(form),
+          });
+        }
+        if (!res.ok) throw new Error(esNuevo ? "No se pudo crear el usuario" : "No se pudo guardar");
+        onSaved?.(form);
+        onClose();
       }
-      if (!res.ok) throw new Error(esNuevo ? "No se pudo crear el usuario" : "No se pudo guardar");
-      onSaved?.(form);
-      onClose();
     } catch (e) {
       setError(e.message || (esNuevo ? "Error al crear usuario" : "Error al guardar"));
     } finally {
@@ -62,7 +78,12 @@ export default function EditUserModal({ user, onClose, onSaved }) {
           </div>
           <div className="field">
             <label>Perfil</label>
-            <input name="perfil" value={form.perfil} onChange={handleChange} />
+            <select name="perfil" value={form.perfil} onChange={handleChange}>
+              <option value="">-- seleccionar --</option>
+              {allowedRoles.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
           </div>
           <div className="field" style={{ position: "relative" }}>
             <label>Contraseña</label>
