@@ -1,0 +1,214 @@
+[
+    {
+        "id": 1,
+        "nombre": "BAÑO ASISTENTES",
+        "encargado_id": 1
+    },
+    {
+        "id": 2,
+        "nombre": "COMEDOR ALUMNOS",
+        "encargado_id": 1
+    },
+    {
+        "id": 3,
+        "nombre": "BAÑO INDIVIDUAL",
+        "encargado_id": 1
+    },
+    {
+        "id": 4,
+        "nombre": "BAÑO 1 MUJERES",
+        "encargado_id": 1
+    },
+    {
+        "id": 5,
+        "nombre": "BAÑO HOMBRES",
+        "encargado_id": 1
+    },
+    {
+        "id": 6,
+        "nombre": "BAÑO 2 MUJERES",
+        "encargado_id": 1
+    },
+    {
+        "id": 7,
+        "nombre": "BAÑO 1 PREBASICO",
+        "encargado_id": 1
+    },
+    {
+        "id": 8,
+        "nombre": "BAÑO 2 PREBASICO",
+        "encargado_id": 1
+    },
+    {
+        "id": 9,
+        "nombre": "MUDADOR",
+        "encargado_id": 1
+    },
+    {
+        "id": 10,
+        "nombre": "BAÑO OFICINA",
+        "encargado_id": 1
+    },
+    {
+        "id": 11,
+        "nombre": "BAÑO PROFESORES (1 - 2)",
+        "encargado_id": 1
+    },
+    {
+        "id": 12,
+        "nombre": "COMEDOR PERSONAL",
+        "encargado_id": 1
+    },
+    {
+        "id": 13,
+        "nombre": "Oficina Secretaría/Dirección",
+        "encargado_id": 23
+    },
+    {
+        "id": 14,
+        "nombre": "Sala 2",
+        "encargado_id": 3
+    },
+    {
+        "id": 15,
+        "nombre": "Sala 3",
+        "encargado_id": 4
+    },
+    {
+        "id": 16,
+        "nombre": "Sala 4A",
+        "encargado_id": 5
+    },
+    {
+        "id": 17,
+        "nombre": "Sala 4B",
+        "encargado_id": 6
+    },
+    {
+        "id": 18,
+        "nombre": "Sala 5",
+        "encargado_id": 7
+    },
+    {
+        "id": 19,
+        "nombre": "Sala 7",
+        "encargado_id": 8
+    },
+    {
+        "id": 20,
+        "nombre": "Sala 8",
+        "encargado_id": 9
+    },
+    {
+        "id": 21,
+        "nombre": "Sala 12",
+        "encargado_id": 13
+    },
+    {
+        "id": 22,
+        "nombre": "Sala 13",
+        "encargado_id": 15
+    },
+    {
+        "id": 23,
+        "nombre": "Sala 14",
+        "encargado_id": 16
+    },
+    {
+        "id": 24,
+        "nombre": "Sala 15",
+        "encargado_id": 18
+    },
+    {
+        "id": 25,
+        "nombre": "Sala 24",
+        "encargado_id": 1
+    },
+    {
+        "id": 26,
+        "nombre": "Sala 16",
+        "encargado_id": 19
+    },
+    {
+        "id": 27,
+        "nombre": "Sala 20",
+        "encargado_id": 14
+    },
+    {
+        "id": 28,
+        "nombre": "Sala 21",
+        "encargado_id": 10
+    },
+    {
+        "id": 29,
+        "nombre": "Sala 22",
+        "encargado_id": 11
+    },
+    {
+        "id": 30,
+        "nombre": "Sala 23",
+        "encargado_id": 2
+    },
+    {
+        "id": 31,
+        "nombre": "Sala 26",
+        "encargado_id": 12
+    },
+    {
+        "id": 32,
+        "nombre": "Gimnasio",
+        "encargado_id": 21
+    },
+    {
+        "id": 33,
+        "nombre": "Oficina Psicosocial",
+        "encargado_id": 1
+    },
+    {
+        "id": 34,
+        "nombre": "Biblioteca",
+        "encargado_id": 20
+    },
+    {
+        "id": 35,
+        "nombre": "Estante TO",
+        "encargado_id": 1
+    },
+    {
+        "id": 36,
+        "nombre": "UTP / INSPECTORIA",
+        "encargado_id": 1
+    },
+    {
+        "id": 37,
+        "nombre": "Rincón Música",
+        "encargado_id": 1
+    },
+    {
+        "id": 38,
+        "nombre": "Enfermería (oficina)",
+        "encargado_id": 6
+    },
+    {
+        "id": 39,
+        "nombre": "Enfermería (sala cateterismo)",
+        "encargado_id": 24
+    },
+    {
+        "id": 40,
+        "nombre": "Aula Taller de Cocina",
+        "encargado_id": 1
+    },
+    {
+        "id": 41,
+        "nombre": "Aula Cocina",
+        "encargado_id": 1
+    },
+    {
+        "id": 42,
+        "nombre": "Terapia Ocupacional",
+        "encargado_id": 1
+    }
+
+
+]
