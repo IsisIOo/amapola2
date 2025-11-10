@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiar el resto de la aplicación
 COPY . .
 
-# Puerto donde la app Flask escucha (según Backend.py usa 5000)
+# Puerto donde la app Flask escucha
 EXPOSE 5000
 
 # Comando por defecto para ejecutar la app
