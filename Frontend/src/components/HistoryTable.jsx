@@ -122,27 +122,55 @@ export default function HistoryTable() {
   };
 
   // Función para obtener el color según la acción
+  // Ajusta aquí los colores por acción
   const obtenerColorAccion = (accion) => {
     const colores = {
-      'crear_sala': '#10b981',
+      // Salas
+      'crear_sala': '#16a34a',        // verde éxito
+      'renombrar_sala': '#2563eb',    // azul informativo
+      'eliminar_sala': '#dc2626',     // rojo peligro
+
+      // Encargados / asignaciones
+      'asignar_encargado': '#0ea5e9', // celeste info
+
+      // Materiales
       'asignar_material': '#3b82f6',
       'editar_material': '#f59e0b',
       'transferir_material': '#8b5cf6',
       'dar_baja': '#ef4444',
-      'eliminar_material': '#dc2626'
+      'eliminar_material': '#dc2626',
+
+      // Usuarios
+      'crear_usuario': '#16a34a',
+      'actualizar_usuario': '#2563eb',
+      'eliminar_usuario': '#dc2626',
     };
     return colores[accion] || '#6b7280';
   };
 
   // Función para formatear el texto de la acción
+  // Ajusta aquí los textos visibles por acción
   const formatearAccion = (accion) => {
     const acciones = {
+      // Salas
       'crear_sala': 'Crear Sala',
+      'renombrar_sala': 'Renombrar Sala',
+      'eliminar_sala': 'Eliminar Sala',
+
+      // Encargados / asignaciones
+      'asignar_encargado': 'Asignar Encargado',
+
+      // Materiales
       'asignar_material': 'Asignar Material',
       'editar_material': 'Editar Material',
       'transferir_material': 'Transferir Material',
       'dar_baja': 'Dar de Baja',
-      'eliminar_material': 'Eliminar Material'
+      'eliminar_material': 'Eliminar Material',
+
+      // Usuarios
+      'crear_usuario': 'Crear Usuario',
+      'actualizar_usuario': 'Actualizar Usuario',
+      'eliminar_usuario': 'Eliminar Usuario'
     };
     return acciones[accion] || accion;
   };
@@ -193,12 +221,25 @@ export default function HistoryTable() {
             }}
           >
             <option value="">Todas las acciones</option>
+            {/* Salas */}
             <option value="crear_sala">Crear Sala</option>
+            <option value="renombrar_sala">Renombrar Sala</option>
+            <option value="eliminar_sala">Eliminar Sala</option>
+
+            {/* Encargados */}
+            <option value="asignar_encargado">Asignar Encargado</option>
+
+            {/* Materiales */}
             <option value="asignar_material">Asignar Material</option>
             <option value="editar_material">Editar Material</option>
             <option value="transferir_material">Transferir Material</option>
             <option value="dar_baja">Dar de Baja</option>
             <option value="eliminar_material">Eliminar Material</option>
+
+            {/* Usuarios */}
+            <option value="crear_usuario">Crear Usuario</option>
+            <option value="actualizar_usuario">Actualizar Usuario</option>
+            <option value="eliminar_usuario">Eliminar Usuario</option>
           </select>
         </div>
 

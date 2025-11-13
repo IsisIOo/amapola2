@@ -24,6 +24,28 @@ export default function Asignaciones() {
     setTimeout(() => removeToast(id), 3500);
   };
 
+  // Registrar acciones en historial (misma forma que en SalaTable)
+  const registrarEnHistorial = async (accion, detallesExtra = {}) => {
+    const user = JSON.parse(sessionStorage.getItem("user"));
+    try {
+      await fetch("http://127.0.0.1:5000/historial/registrar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accion: accion,
+          usuario_id: user?.id,
+          usuario_nombre: user?.nombre,
+          sala: detallesExtra.sala,
+          material_id: detallesExtra.material_id,
+          material_nombre: detallesExtra.material_nombre,
+          detalles: detallesExtra.detalles
+        })
+      });
+    } catch (error) {
+      console.error("Error registrando en historial:", error);
+    }
+  };
+
   // Construye la lista fusionada única a partir de salas y encargadosRaw
   const buildMerged = (salasArr = [], encargadosArr = []) => {
     const encMap = {};
@@ -128,6 +150,14 @@ export default function Asignaciones() {
       }
 
       try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){ }
+
+      // Registrar en historial: cambio de encargado
+      const uSel = usuarios.find(u => String(u.id) === String(nuevoId));
+      registrarEnHistorial('asignar_encargado', {
+        sala: nombre,
+        detalles: uSel ? `Asignado a ${uSel.nombre} (id ${uSel.id})` : `Sin encargado`
+      });
+      try { window.dispatchEvent(new Event('historial:changed')); } catch(_) { }
     } catch (err) {
       console.error('Fallo actualizando asignación:', err);
       showToast('error', 'No se pudo actualizar la asignación');
@@ -183,6 +213,9 @@ export default function Asignaciones() {
       setEncargados(buildMerged(newSalas, newRaw));
       setModalRenombrarVisible(false);
       showToast('success', 'Sala renombrada');
+      // Historial: renombrar sala
+      registrarEnHistorial('renombrar_sala', { sala: nuevaTrim, detalles: `De "${actual}" a "${nuevaTrim}"` });
+      try { window.dispatchEvent(new Event('historial:changed')); } catch(_) { }
     } catch (e) {
       showToast('error', e.message || 'Error al renombrar sala');
     }
@@ -203,6 +236,9 @@ export default function Asignaciones() {
       setEncargadosRaw(newRaw);
       setEncargados(buildMerged(newSalas, newRaw));
       showToast('success', 'Sala eliminada');
+      // Historial: eliminar sala
+      registrarEnHistorial('eliminar_sala', { sala: nombre, detalles: 'Sala eliminada' });
+      try { window.dispatchEvent(new Event('historial:changed')); } catch(_) { }
     } catch (e) {
       showToast('error', e.message || 'Error al eliminar sala');
     }
@@ -279,6 +315,9 @@ export default function Asignaciones() {
       setSalas(newSalas);
       setEncargados(buildMerged(newSalas, newRaw));
       showToast('success', 'Sala creada');
+      // Historial: crear sala
+      registrarEnHistorial('crear_sala', { sala: nuevaSalaNombre, detalles: responsableIdNum != null ? `Responsable: ${responsableIdNum}` : undefined });
+      try { window.dispatchEvent(new Event('historial:changed')); } catch(_) { }
     } catch (e) {
       showToast('error', e.message || 'Error al crear sala');
     }

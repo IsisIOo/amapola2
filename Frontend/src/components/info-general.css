@@ -54,7 +54,7 @@
 .hist-row.action-baja { border-left: 4px solid #dc3545; }
 .hist-row.action-default { border-left: 4px solid #888; }
 
-.hist-row.action-crear .hist-badge { background: linear-gradient(90deg,#28a745,#2fd17a); }
+.hist-row.action-crear .hist-badge { background: linear-gradient(90deg,#28a745); }
 .hist-row.action-asignar .hist-badge {
   background: linear-gradient(90deg,#0b74de,#0a62b8);
   color: #fff;

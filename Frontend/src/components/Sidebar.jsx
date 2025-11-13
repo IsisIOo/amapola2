@@ -189,6 +189,31 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
               })()
             )}
 
+            {(user?.perfil === "dirección" || user?.perfil === "biblioteca") && (
+              (() => {
+                const isActive = !activeSalaName && selectedVista === 'prestamos';
+                return (
+                  <li
+                    style={{
+                      padding: "12px 10px",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      borderRadius: "4px",
+                      transition: "background-color 0.2s",
+                      background: isActive ? "rgba(255,255,255,0.18)" : "transparent",
+                      fontWeight: isActive ? 700 : 500
+                    }}
+                    onMouseOver={(e) => !isActive && (e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.1)")}
+                    onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
+                    onClick={() => { onChangeVista("prestamos"); }}
+                  >
+                    Préstamos
+                  </li>
+                );
+              })()
+            )}
+
             {(user && (user.perfil === "dirección" || user.perfil === "profesor" || user.perfil === "biblioteca")) && (
               (() => {
                 const isActive = !activeSalaName && selectedVista === 'salas';

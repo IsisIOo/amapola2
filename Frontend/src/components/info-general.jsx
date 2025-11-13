@@ -9,6 +9,21 @@ export default function InfoGeneral() {
 
   useEffect(() => {
     let cancelled = false;
+    let reloadTimer = null;
+    const parseFechaMs = (fecha) => {
+      if (fecha == null) return NaN;
+      if (typeof fecha === 'number') return fecha;
+      if (typeof fecha === 'string') {
+        const onlyDigits = /^\d+$/;
+        if (onlyDigits.test(fecha)) {
+          return fecha.length >= 13 ? parseInt(fecha, 10) : parseInt(fecha, 10) * 1000;
+        }
+        const d = new Date(fecha);
+        return isNaN(d.getTime()) ? NaN : d.getTime();
+      }
+      const d = new Date(fecha);
+      return isNaN(d.getTime()) ? NaN : d.getTime();
+    };
     const load = async () => {
       setLoading(true);
       try {
@@ -21,7 +36,7 @@ export default function InfoGeneral() {
         const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const end = start + 24 * 60 * 60 * 1000;
         const eventosHoy = Array.isArray(histRes) ? histRes.filter(it => {
-          const t = Number(it.fecha_accion) || 0;
+          const t = parseFechaMs(it.fecha_accion) || 0;
           return t >= start && t < end;
         }) : [];
 
@@ -37,7 +52,23 @@ export default function InfoGeneral() {
     };
 
     load();
-    return () => { cancelled = true; };
+
+    const onChanged = () => {
+      if (cancelled) return;
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => { if (!cancelled) load(); }, 500);
+    };
+    try {
+      window.addEventListener('historial:changed', onChanged);
+    } catch(_) {}
+
+    return () => {
+      cancelled = true;
+      if (reloadTimer) { try { clearTimeout(reloadTimer); } catch(_) {} }
+      try {
+        window.removeEventListener('historial:changed', onChanged);
+      } catch(_) {}
+    };
   }, []);
 
   const totalMateriales = inventario.length;
@@ -71,13 +102,16 @@ export default function InfoGeneral() {
                   <div style={{ color: '#666' }}>No han ocurrido cambios hoy</div>
                 ) : (
                   hoyEventos.map(ev => {
-                    const meta = {
+                    const meta = ({
                       crear_sala: { label: 'Creación', cls: 'action-crear', icon: <FiPlusCircle /> },
+                      renombrar_sala: { label: 'Renombrar', cls: 'action-editar', icon: <FiEdit3 /> },
+                      eliminar_sala: { label: 'Eliminar', cls: 'action-baja', icon: <FiTrash2 /> },
+                      asignar_encargado: { label: 'Asignación encargado', cls: 'action-asignar', icon: <FiUser /> },
                       asignar_material: { label: 'Asignación', cls: 'action-asignar', icon: <FiUser /> },
                       transferir_material: { label: 'Transferencia', cls: 'action-transfer', icon: <FiRepeat /> },
                       editar_material: { label: 'Edición', cls: 'action-editar', icon: <FiEdit3 /> },
                       dar_baja: { label: 'Baja', cls: 'action-baja', icon: <FiTrash2 /> }
-                    }[ev.accion] || { label: ev.accion, cls: 'action-default', icon: null };
+                    }[ev.accion]) || { label: ev.accion, cls: 'action-default', icon: null };
 
                     return (
                       <div key={ev.id} className={`hist-row ${meta.cls}`} style={{ padding: 10, borderBottom: '1px solid #eee' }}>
