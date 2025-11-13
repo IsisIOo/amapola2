@@ -68,7 +68,7 @@ body{ margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Robot
     }
 }
 
-.card{
+.cardINICIO{
     width: min(560px, 92vw);
     background: var(--card);
     border-radius: 16px;

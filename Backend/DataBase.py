@@ -688,3 +688,159 @@ def crear_tabla_historial():
 
 # Llamar esta función al inicio para asegurar que la tabla existe
 crear_tabla_historial()
+
+# ================== PRESTAMOS ==================
+
+def crear_tabla_prestamos():
+    """
+    Crea la tabla para préstamos a personas externas (apoderados, etc.)
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor()
+        
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS prestamos (
+                id SERIAL PRIMARY KEY,
+                sala_item_id INTEGER NOT NULL REFERENCES salas(id),
+                cantidad_prestada INTEGER NOT NULL DEFAULT 1,
+                prestatario_nombre VARCHAR(255) NOT NULL,
+                prestatario_contacto VARCHAR(100),
+                fecha_prestamo TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                fecha_devolucion_esperada DATE NOT NULL,
+                fecha_devolucion_real TIMESTAMP NULL,
+                usuario_id_bibliotecario INTEGER REFERENCES usuarios(id)
+            )
+        ''')
+        
+        conn.commit()
+        print("Tabla 'prestamos' creada o ya existe")
+        return True
+    except Exception as e:
+        print(f"Error creando tabla prestamos: {e}")
+        return False
+    finally:
+        if cur: cur.close()
+        if conn: conn.close()
+
+# 1. FUNCIÓN PARA CREAR EL PRÉSTAMO
+def crear_prestamo(sala_item_id, cantidad, nombre, contacto, fecha_devolucion, bibliotecario_id):
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute(
+        """
+        INSERT INTO prestamos 
+        (sala_item_id, cantidad_prestada, prestatario_nombre, prestatario_contacto, fecha_devolucion_esperada, usuario_id_bibliotecario)
+        VALUES (%s, %s, %s, %s, %s, %s) RETURNING *;
+        """,
+        (sala_item_id, cantidad, nombre, contacto, fecha_devolucion, bibliotecario_id)
+    )
+    nuevo_prestamo = cur.fetchone()
+    conn.commit()
+    cur.close()
+    conn.close()
+    return dict(nuevo_prestamo)
+
+# 2. FUNCIÓN PARA CAMBIAR EL STOCK EN LA TABLA 'salas'
+def modificar_cantidad_sala(sala_item_id, cantidad_delta):
+    """
+    Modifica la cantidad de un item en la tabla 'salas' (que es de tipo TEXT).
+    Usa un número positivo (ej. 1) para sumar (devolver)
+    Usa un número negativo (ej. -1) para restar (prestar)
+    """
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    try:
+        # 1. Obtener la cantidad actual y bloquear la fila para evitar errores
+        cur.execute("SELECT cantidad, estado FROM salas WHERE id = %s FOR UPDATE;", (sala_item_id,))
+        fila = cur.fetchone()
+        if not fila:
+            raise Exception("Item de sala no encontrado")
+
+        # 2. Convertir la cantidad (que es TEXTO) a número en Python
+        try:
+            cantidad_actual = int(fila["cantidad"])
+        except (ValueError, TypeError):
+            cantidad_actual = 0 # Asumir 0 si es nulo o texto inválido
+        
+        # 3. Calcular la nueva cantidad
+        nueva_cantidad = cantidad_actual + cantidad_delta
+        
+        # 4. Determinar el nuevo estado
+        nuevo_estado = fila["estado"]
+        if nueva_cantidad <= 0:
+            nuevo_estado = "Prestado" # Cambia a "Prestado" si el stock llega a 0
+        elif fila["estado"] == "Prestado" and nueva_cantidad > 0:
+            # Si estamos devolviendo y el estado era 'Prestado', volver a 'Bueno'
+            nuevo_estado = "Bueno" 
+
+        # 5. Actualizar la fila con la nueva cantidad (convertida a TEXTO)
+        cur.execute(
+            """
+            UPDATE salas 
+            SET cantidad = %s,
+                estado = %s,
+                fecha_ultima_modificacion = NOW()
+            WHERE id = %s 
+            RETURNING *;
+            """,
+            (str(nueva_cantidad), nuevo_estado, sala_item_id) # ¡Convertir de nuevo a string!
+        )
+        actualizado = cur.fetchone()
+        conn.commit()
+        return dict(actualizado)
+    
+    except Exception as e:
+        conn.rollback() # Revertir si algo falla
+        raise e # Propagar el error
+    finally:
+        cur.close()
+        conn.close()
+
+# 3. FUNCIÓN PARA MARCAR COMO DEVUELTO
+def marcar_prestamo_devuelto(prestamo_id):
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute(
+        "UPDATE prestamos SET fecha_devolucion_real = NOW() WHERE id = %s RETURNING *;",
+        (prestamo_id,)
+    )
+    devuelto = cur.fetchone()
+    conn.commit()
+    cur.close()
+    conn.close()
+    return dict(devuelto)
+
+# 4. FUNCIÓN PARA VER PRÉSTAMOS ACTIVOS
+def obtener_prestamos_activos():
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute(
+        """
+        SELECT p.*, s.sala, m.nombre_especies, u.nombre as nombre_bibliotecario
+        FROM prestamos p
+        LEFT JOIN salas s ON p.sala_item_id = s.id
+        LEFT JOIN materiales m ON s.id_material = m.id
+        LEFT JOIN usuarios u ON p.usuario_id_bibliotecario = u.id
+        WHERE p.fecha_devolucion_real IS NULL
+        ORDER BY p.fecha_devolucion_esperada ASC;
+        """
+    )
+    prestamos = cur.fetchall()
+    cur.close()
+    conn.close()
+    return [dict(p) for p in prestamos]
+
+# 5. FUNCIÓN PARA OBTENER UN PRÉSTAMO (para saber qué devolver)
+def obtener_prestamo_por_id(prestamo_id):
+    conn = get_connection()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    cur.execute("SELECT * FROM prestamos WHERE id = %s;", (prestamo_id,))
+    prestamo = cur.fetchone()
+    cur.close()
+    conn.close()
+    return dict(prestamo) if prestamo else None
+
+crear_tabla_prestamos()

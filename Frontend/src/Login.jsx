@@ -47,7 +47,7 @@ function Login({ onLogin }) {
         </h1>
       </header>
 
-      <main className="card">
+      <main className="cardINICIO">
         <h2 className="card-title">Iniciar Sesión</h2>
 
         <form onSubmit={handleSubmit} className="form">

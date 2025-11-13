@@ -1,8 +1,7 @@
-/* ------- Layout ------- */
 .dashboard-layout {
     display: flex;
     min-height: 100vh;
-    width: 100vw;
+    width: auto;
     overflow-x: hidden;
 }
 
@@ -20,15 +19,15 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    margin-left: 0; /* Inicialmente 0 cuando sidebar está cerrada */
+    margin-left: 0; 
     margin-top: 0;
-    transition: margin-left 0.3s ease; /* Transición suave */
+    transition: margin-left 0.3s ease; 
 }
 
-/* Cuando el sidebar está abierto */
+
 .sidebar-open .dashboard-content {
-    margin-left: 220px; /* 220px cuando sidebar está abierta */
-    width: calc(100vw - 220px); /* Ajustar el ancho también */
+    margin-left: 220px; 
+    width: calc(100vw - 220px); 
 }
 
 .page-title {
@@ -84,7 +83,6 @@
     font-weight: 700;
 }
 
-/* ------- Modal genérico ------- */
 .backdrop {
     position: fixed;
     inset: 0;

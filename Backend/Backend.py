@@ -928,6 +928,82 @@ def exportar_historial_excel():
         )
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+    
+# ================== PRÉSTAMOS ==================
+
+@app.route("/api/prestamos", methods=["POST"])
+def api_crear_prestamo():
+    data = request.json
+    try:
+        db.modificar_cantidad_sala(
+            data["sala_item_id"], 
+            -abs(int(data["cantidad_prestada"])) # Resta
+        )
+        
+        nuevo_prestamo = db.crear_prestamo(
+            data["sala_item_id"],
+            data["cantidad_prestada"],
+            data["prestatario_nombre"],
+            data.get("prestatario_contacto"),
+            data["fecha_devolucion_esperada"],
+            data["usuario_id_bibliotecario"]
+        )
+
+        db.registrar_en_historial(
+            "prestamo_externo",
+            data["usuario_id_bibliotecario"],
+            data.get("usuario_nombre_bibliotecario", "Usuario"),
+            data.get("sala_nombre", "-"),
+            data.get("material_id", "-"),
+            data.get("material_nombre", "-"),
+            f"Prestado a {data['prestatario_nombre']} hasta {data['fecha_devolucion_esperada']}"
+        )
+        
+        return jsonify({"mensaje": "Préstamo registrado", "prestamo": nuevo_prestamo}), 201
+
+    except Exception as e:
+        print(f"Error creando préstamo: {e}")
+        try: # Intenta devolver el stock si falla el registro
+            db.modificar_cantidad_sala(data["sala_item_id"], abs(int(data["cantidad_prestada"])))
+        except:
+            pass 
+        return jsonify({"error": str(e)}), 400
+
+@app.route("/api/prestamos/activos", methods=["GET"])
+def api_obtener_prestamos_activos():
+    try:
+        prestamos = db.obtener_prestamos_activos()
+        for p in prestamos:
+            for key, value in p.items():
+                if isinstance(value, (date, datetime)):
+                    p[key] = value.isoformat()
+        return jsonify(prestamos)
+    except Exception as e:
+        print(f"Error obteniendo préstamos: {e}")
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/api/prestamos/<int:prestamo_id>/devolver", methods=["POST"])
+def api_devolver_prestamo(prestamo_id):
+    try:
+        prestamo = db.obtener_prestamo_por_id(prestamo_id)
+        if not prestamo:
+            return jsonify({"error": "Préstamo no encontrado"}), 404
+        if prestamo.get("fecha_devolucion_real"):
+            return jsonify({"error": "Este préstamo ya fue devuelto"}), 400
+
+        db.marcar_prestamo_devuelto(prestamo_id)
+
+        db.modificar_cantidad_sala(
+            prestamo["sala_item_id"], 
+            abs(int(prestamo["cantidad_prestada"])) # Suma
+        )
+        
+        return jsonify({"mensaje": "Material devuelto correctamente"}), 200
+
+    except Exception as e:
+        print(f"Error devolviendo préstamo: {e}")
+        return jsonify({"error": str(e)}), 500
+
 
 
 

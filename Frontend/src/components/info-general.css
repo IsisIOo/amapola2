@@ -1,9 +1,8 @@
-/* Estilos para Información General */
 .info-general-page h2 {
   margin: 0 0 6px 0;
 }
 
-.card {
+.card-iconos {
   background: #fff;
   border-radius: 8px;
   padding: 8px;
@@ -17,7 +16,13 @@
   justify-content: center;
   padding: 6px 8px;
   gap: 6px;
+  width: 150px;
+  height: 150px; 
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); /* sombra visible */
+  border-radius: 8px; 
 }
+
+
 
 .stat-label {
   color: #666;
@@ -74,7 +79,7 @@
 
 .stat-card .stat-value { font-family: 'Inter', sans-serif; font-size: 20px; font-weight: 700; text-align: center; }
 .stat-card .stat-label { text-align: center; }
-.card { background: linear-gradient(180deg,#fff,#fcfcfd); }
+.card-iconos { background: linear-gradient(180deg,#fff,#fcfcfd); }
 
 /* Layout: historial a la izquierda, tarjetas verticales a la derecha */
 .info-general-grid { display:flex; gap: 4px; margin-top: 12px; align-items: flex-start; }
@@ -82,7 +87,7 @@
 .info-general-right { flex: 0.9; display:flex; flex-direction: column; gap:6px; min-width: 160px; }
 
 @media (max-width: 1000px) {
-  /* compactar y apilar a la derecha si es necesario */
+
   .info-general-grid { flex-wrap: wrap; }
   .info-general-left { flex: 1 1 60%; }
   .info-general-right { flex: 1 1 35%; }

@@ -164,16 +164,39 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
 
       {/* Modal de edición */}
       {editUser && (
-        <EditUserModal
-          user={editUser}
-          onClose={() => setEditUser(null)}
-          onSaved={(userEditado) => {
+      <EditUserModal
+        user={editUser}
+        onClose={() => setEditUser(null)}
+        // 👇 HEMOS MODIFICADO ESTA FUNCIÓN onSaved
+        onSaved={async (userEditado) => {
+          try {
+            // 1. Construimos la URL (igual que en tu función handleDelete)
+            const url = `http://127.0.0.1:5000/usuarios/${encodeURIComponent(userEditado.email)}`;
+
+            // 2. Enviamos la petición PUT al backend
+            const res = await fetch(url, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(userEditado), // Enviamos el formulario editado
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || "No se pudo actualizar el usuario");
+            }
+
+            // 3. Si todo sale bien, cerramos el modal y refrescamos
             setEditUser(null);
-            onRefresh?.();
-            onUserEdited?.(userEditado);
-          }}
-        />
-      )}
+            onRefresh?.(); // Esto recarga la tabla
+            onUserEdited?.(userEditado); // Esto actualiza el estado global (si es necesario)
+
+          } catch (e) {
+            alert(e.message || "Error al actualizar");
+            // Nota: El modal se quedará abierto si hay un error
+          }
+        }}
+      />
+    )}
     </>
   );
 }

@@ -1,4 +1,3 @@
-/* -------- Reset/Saneamiento global mínimo -------- */
 *,
 *::before,
 *::after {
@@ -12,23 +11,21 @@ html, body, #root {
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Helvetica Neue", "Noto Sans", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  color: #111827; /* gris 900 */
-  background: #f8fafc; /* slate-50 */
+  color: #111827; 
+  background: #f8fafc; 
   line-height: 1.4;
 }
 
-/* Links genéricos */
 a {
   color: inherit;
   text-decoration: none;
 }
 
-/* Quita estilos de botones por defecto del template de Vite */
+
 button {
   font: inherit;
 }
 
-/* Tablas base (si no usas otra hoja) */
 table {
   border-collapse: collapse;
   width: 100%;
@@ -45,7 +42,7 @@ tr:nth-child(even) td {
   background: #fafafa;
 }
 
-/* ---- Scrollbar minimalista (thumb blanco, track transparente) ---- */
+
 :root {
   --sb-thumb: rgba(255,255,255,0.95);
   --sb-thumb-hover: rgba(255,255,255,1);
@@ -53,14 +50,13 @@ tr:nth-child(even) td {
   --sb-size: 10px;
 }
 
-/* Scrollbar solo para el sidebar (clase .sidebar-scroll) */
+
 .sidebar-scroll {
-  /* Firefox */
   scrollbar-width: thin;
   scrollbar-color: var(--sb-thumb) var(--sb-track);
 }
 
-/* WebKit (Chrome, Edge, Safari) */
+
 .sidebar-scroll::-webkit-scrollbar {
   width: var(--sb-size);
   height: var(--sb-size);

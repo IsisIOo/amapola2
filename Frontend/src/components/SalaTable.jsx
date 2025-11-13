@@ -50,6 +50,15 @@ export default function SalaTable({
   const [paginaActual, setPaginaActual] = useState(1);
   const materialesPorPagina = 15;
 
+  // Para préstamos
+  const [modalPrestamoVisible, setModalPrestamoVisible] = useState(false);
+  const [prestamoForm, setPrestamoForm] = useState({
+      nombre: "",
+      contacto: "",
+      fecha: "",
+      cantidad: 1,
+  });
+
   // Estados para filtros
   const [filtroSala, setFiltroSala] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
@@ -638,6 +647,22 @@ export default function SalaTable({
         responsable_actualizacion: ""
       });
 
+      // Si se asignó un responsable en el formulario al crear la sala,
+      // actualizar/crear también la entrada en la tabla 'encargados' para enlazar la sala -> encargado
+      try {
+        const encargadoId = crearForm.responsable_actualizacion?.id ?? crearForm.responsable_actualizacion ?? user?.id ?? null;
+        if (encargadoId != null) {
+          await fetch('http://127.0.0.1:5000/encargados/actualizar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre: crearForm.sala, encargado_id: Number(encargadoId) })
+          }).catch(err => console.error('Error actualizando encargados tras crear sala:', err));
+          try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){}
+        }
+      } catch (e) {
+        console.error('No se pudo enlazar encargado al crear sala:', e);
+      }
+
       // Actualizar la lista de salas
       if (onSalaActualizada) {
         onSalaActualizada();
@@ -660,8 +685,16 @@ export default function SalaTable({
     const user = JSON.parse(sessionStorage.getItem("user"));
 
     // Validar campos requeridos
-    if (!asignarForm.id_material) {
-      alert("El campo 'Material' es obligatorio");
+    const missing = [];
+    if (!asignarForm.id_material) missing.push("Material");
+    if (!asignarForm.descripcion_material || String(asignarForm.descripcion_material).trim() === "") missing.push("Descripción");
+    // cantidad debe ser número y mayor que 0
+    const cantidadNum = Number(asignarForm.cantidad);
+    if (asignarForm.cantidad === "" || asignarForm.cantidad == null || Number.isNaN(cantidadNum) || cantidadNum <= 0) missing.push("Cantidad (>= 0)");
+    if (!asignarForm.estado || String(asignarForm.estado).trim() === "") missing.push("Estado");
+
+    if (missing.length > 0) {
+      alert('Complete los campos obligatorios: ' + missing.join(', '));
       return;
     }
 
@@ -673,7 +706,7 @@ export default function SalaTable({
         responsable_incorporacion: user?.nombre || "Usuario",
         id_material: asignarForm.id_material,
         descripcion_material: asignarForm.descripcion_material || "",
-        cantidad: asignarForm.cantidad || 0,
+        cantidad: cantidadNum,
         estado: asignarForm.estado || "",
         observaciones: asignarForm.observaciones || "",
         item: asignarForm.item || "",
@@ -684,7 +717,7 @@ export default function SalaTable({
         fecha_cambio: null,
         lugar_cambio: null,
         // Toma el responsable de actualización de la sala existente
-  responsable_actualizacion: Number(getVal(filaSeleccionada, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"])) || user?.id || null,
+        responsable_actualizacion: Number(getVal(filaSeleccionada, ["responsable_actualizacion", "RESPONSABLE DE ACTUALIZACIÓN"])) || user?.id || null,
         fecha_ultima_modificacion: fechaISO
       };
 
@@ -740,6 +773,52 @@ export default function SalaTable({
       alert("No se pudo asignar el material: " + err.message);
     }
   };
+
+  // Préstamos
+  const abrirModalPrestamo = (fila) => {
+      setFilaSeleccionada(fila);
+      setPrestamoForm({ nombre: "", contacto: "", fecha: "", cantidad: 1 });
+      setModalPrestamoVisible(true);
+  };
+
+  const handlePrestamoSubmit = async () => {
+    if (!filaSeleccionada || !prestamoForm.nombre || !prestamoForm.fecha) {
+        alert("El nombre del prestatario y la fecha de devolución son obligatorios.");
+        return;
+    }
+
+    const user = JSON.parse(sessionStorage.getItem("user"));
+    const materialNombre = resolveNombreMaterial(filaSeleccionada);
+
+    try {
+        const res = await fetch("http://127.0.0.1:5000/api/prestamos", { 
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                sala_item_id: filaSeleccionada.id,
+                cantidad_prestada: parseInt(prestamoForm.cantidad, 10),
+                prestatario_nombre: prestamoForm.nombre,
+                prestatario_contacto: prestamoForm.contacto,
+                fecha_devolucion_esperada: prestamoForm.fecha,
+                usuario_id_bibliotecario: user?.id,
+                // Datos para el historial
+                usuario_nombre_bibliotecario: user?.nombre,
+                sala_nombre: filaSeleccionada.sala,
+                material_id: filaSeleccionada.id_material,
+                material_nombre: materialNombre,
+            }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo registrar el préstamo");
+        alert("Préstamo registrado exitosamente.");
+        setModalPrestamoVisible(false);
+        onSalaActualizada();
+    } catch (err) {
+        console.error("Error al registrar préstamo:", err);
+        alert(`Error: ${err.message}`);
+    }
+};
 
   // Función para manejar cambios en el formulario de crear sala
   const handleCrearFormChange = (field, value) => {
@@ -815,12 +894,14 @@ export default function SalaTable({
       <div className="salas-table-card">
         <div className="salas-table-header">
           <h3>Inventario de Salas</h3>
-          <button 
-            className="btn btn-primary"
-            onClick={abrirModalCrearSala}
-          >
-            + Agregar Salas
-          </button>
+          {usuarioActual?.perfil === "dirección" && (
+            <button 
+              className="btn btn-primary"
+              onClick={abrirModalCrearSala}
+            >
+              + Agregar Salas
+            </button>
+          )}
         </div>
         <p className="empty">No hay registros</p>
       </div>
@@ -860,8 +941,8 @@ export default function SalaTable({
             </button>
           )}
           
-          {/* Botón de Agregar Sala - solo en vista de todas las salas */}
-          {esTodasLasSalas && (
+          {/* Botón de Agregar Sala - solo en vista de todas las salas y solo para Dirección */}
+          {esTodasLasSalas && usuarioActual?.perfil === "dirección" && (
             <button 
               className="btn btn-primary"
               onClick={abrirModalCrearSala}
@@ -1107,6 +1188,19 @@ export default function SalaTable({
                   Dar de baja
                 </button>
               )}
+
+              {/* Botón Prestar (Externo) - solo visible si el usuario es de biblioteca o dirección */}
+              {(usuarioActual?.perfil === "biblioteca" || usuarioActual?.perfil === "dirección") && (
+                <button 
+                  className="btn" 
+                  style={{ background: '#ffc107', color: '#212529' }} 
+                  onClick={() => {
+                      setModalVisible(false);
+                      abrirModalPrestamo(filaSeleccionada); 
+                  }}>
+                  Prestar (Externo)
+                </button>
+              )}
               
               <button className="btn" onClick={() => setModalVisible(false)}>Cerrar</button>
             </div>
@@ -1256,7 +1350,7 @@ export default function SalaTable({
               </div>
             ))}
 
-            <div className="modal-actions">
+            <div className="modal-actions" >
               <button className="btn btn-ghost" onClick={() => setModalEditVisible(false)}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleEditSubmit}>Guardar</button>
             </div>
@@ -1301,7 +1395,7 @@ export default function SalaTable({
               </div>
             </div>
 
-            <div className="modal-actions">
+            <div className="modal-actions" >
               <button className="btn btn-ghost" onClick={() => setModalCrearSalaVisible(false)}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleCrearSala}>Crear Sala</button>
             </div>
@@ -1434,13 +1528,76 @@ export default function SalaTable({
               ))}
             </div>
 
-            <div className="modal-actions">
+            <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button className="btn btn-ghost" onClick={() => setModalAsignarMaterialVisible(false)}>Cancelar</button>
               <button className="btn btn-primary" onClick={handleAsignarMaterial}>Asignar Material</button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Modal de préstamo externo */}
+      {modalPrestamoVisible && filaSeleccionada && (
+        <div className="modal-backdrop" onClick={() => setModalPrestamoVisible(false)}>
+          <div className="modal-content large-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Préstamo Externo</h3>
+            <p style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
+              Estás prestando: <strong>{resolveNombreMaterial(filaSeleccionada)}</strong>
+              <br />
+              <small>Disponibles en esta sala: {getVal(filaSeleccionada, ["cantidad", "CANTIDAD"])}</small>
+            </p>
+
+            <div className="form-grid">
+              <div className="field">
+                <label>Nombre del Apoderado (Prestatario) *</label>
+                <input
+                  type="text"
+                  value={prestamoForm.nombre}
+                  onChange={(e) => setPrestamoForm((p) => ({ ...p, nombre: e.target.value }))}
+                  placeholder="Ej: Juan Pérez"
+                />
+              </div>
+              <div className="field">
+                <label>Contacto (Email o Teléfono)</label>
+                <input
+                  type="text"
+                  value={prestamoForm.contacto}
+                  onChange={(e) => setPrestamoForm((p) => ({ ...p, contacto: e.target.value }))}
+                  placeholder="Ej: +569..."
+                />
+              </div>
+              <div className="field">
+                <label>Cantidad a prestar *</label>
+                <input
+                  type="number"
+                  value={prestamoForm.cantidad}
+                  onChange={(e) => setPrestamoForm((p) => ({ ...p, cantidad: e.target.value }))}
+                  min="1"
+                  max={getVal(filaSeleccionada, ["cantidad", "CANTIDAD"])}
+                  placeholder="1"
+                />
+              </div>
+              <div className="field">
+                <label>Fecha Devolución Esperada *</label>
+                <input
+                  type="date"
+                  value={prestamoForm.fecha}
+                  onChange={(e) => setPrestamoForm((p) => ({ ...p, fecha: e.target.value }))}
+                />
+              </div>
+            </div>
+            {/* --- FIN DEL FORMULARIO --- */}
+
+            <div className="details-actions" style={{ marginTop: '24px' }}>
+              <button className="btn btn-ghost" onClick={() => setModalPrestamoVisible(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handlePrestamoSubmit}>Confirmar Préstamo</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+
+
     </div>  
   );
 }

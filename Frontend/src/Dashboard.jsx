@@ -7,6 +7,7 @@ import HistoryTable from "./components/HistoryTable";
 import Asignaciones from "./components/asignaciones";
 import InfoGeneral from "./components/info-general";
 import EditUserModal from "./components/EditUserModal";
+import PrestamosActivos from "./components/PrestamosActivos";
 import { useUi } from "./context/UiContext";
 import "./Dashboard.css";
 
@@ -97,6 +98,7 @@ function Dashboard({ onUserUpdate }) {
           return na.localeCompare(nb, "es", { sensitivity: "base" });
         });
         setSalas(sorted);
+        try { window.dispatchEvent(new Event('salas:changed')); } catch(_){}
       }
     } catch (err) {
       console.error("Error salas:", err);
@@ -123,6 +125,7 @@ function Dashboard({ onUserUpdate }) {
           return na.localeCompare(nb, "es", { sensitivity: "base" });
         });
         setSalas(sortedSalas);
+        try { window.dispatchEvent(new Event('salas:changed')); } catch(_){}
       }
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
       
@@ -291,6 +294,7 @@ function Dashboard({ onUserUpdate }) {
         isOpen={sidebarOpen}
         onToggle={handleToggleSidebar}
         selectedSala={salaSeleccionada && Array.isArray(salaSeleccionada) && salaSeleccionada[0] ? (salaSeleccionada[0].sala || salaSeleccionada[0].SALA) : null}
+        selectedVista={vista}
       />
 
       <main className="dashboard-content">
@@ -302,7 +306,7 @@ function Dashboard({ onUserUpdate }) {
           />
         )}
 
-        {vista === "salas" && user?.perfil === "dirección" && (
+        {vista === "salas" && (user?.perfil === "dirección" || user?.perfil === "profesor" || user?.perfil === "biblioteca") && (
           <SalaTable 
             salas={salas} 
             materialMap={materialesMap}
@@ -324,6 +328,10 @@ function Dashboard({ onUserUpdate }) {
 
         {vista === "historial" && user?.perfil === "dirección" && (
           <HistoryTable />
+        )}
+
+        {vista === "prestamos" && (user?.perfil === "biblioteca" || user?.perfil === "dirección") && (
+          <PrestamosActivos />
         )}
 
         {vista === "asignaciones" && user?.perfil === "dirección" && (

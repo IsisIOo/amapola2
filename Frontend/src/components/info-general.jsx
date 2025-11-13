@@ -60,15 +60,15 @@ export default function InfoGeneral() {
 
   <div className="info-general-grid" style={{ display: 'flex', gap: 4, marginTop: 12, justifyContent: 'flex-start' }}>
         {/* Historial */}
-  <div className="info-general-left" style={{ flex: 2.2 }}>
+  <div className="info-general-left" style={{ flex: 1 }}>
           <div className="card">
             <h3>Historial - Hoy</h3>
-            <div style={{ maxHeight: 560, overflowY: 'auto' }}>
+            <div style={{ maxHeight: 560, overflowY: 'auto', width: '700px', boxShadow: '0 4px 10px rgba(0, 0, 0, 0.2)' }}>
               {loading ? (
                 <div>Cargando...</div>
               ) : (
                 hoyEventos.length === 0 ? (
-                  <div style={{ color: '#666' }}>No hay eventos para hoy</div>
+                  <div style={{ color: '#666' }}>No han ocurrido cambios hoy</div>
                 ) : (
                   hoyEventos.map(ev => {
                     const meta = {
@@ -97,27 +97,27 @@ export default function InfoGeneral() {
           </div>
         </div>
 
-  <div className="info-general-right" style={{ flex: 0.9, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div className="stat-card card stat-total" style={{ minHeight: 84 }}>
+  <div className="info-general-right" style={{display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', marginLeft: '250px'}}>
+          <div className="stat-card card stat-total" >
             <div className="stat-icon"><FiPackage size={22} /></div>
             <div>
-              <div className="stat-value" style={{ fontSize: 22, fontWeight: 700 }}>{totalMateriales}</div>
+              <div className="stat-value" >{totalMateriales}</div>
               <div className="stat-label">Total materiales</div>
             </div>
           </div>
 
-          <div className="stat-card card stat-warning" style={{ minHeight: 76 }}>
+          <div className="stat-card card stat-warning">
             <div className="stat-icon"><FiAlertCircle size={22} /></div>
             <div>
-              <div className="stat-value" style={{ fontSize: 22, fontWeight: 700 }}>{totalMalEstado}</div>
+              <div className="stat-value" >{totalMalEstado}</div>
               <div className="stat-label">Materiales en mal estado</div>
             </div>
           </div>
 
-          <div className="stat-card card stat-danger" style={{ minHeight: 76 }}>
+          <div className="stat-card card stat-danger">
             <div className="stat-icon"><FiTrash2 size={22} /></div>
             <div>
-              <div className="stat-value" style={{ fontSize: 22, fontWeight: 700 }}>{totalDadoBajaYear}</div>
+              <div className="stat-value">{totalDadoBajaYear}</div>
               <div className="stat-label">Dado de baja (año {currentYear})</div>
             </div>
           </div>

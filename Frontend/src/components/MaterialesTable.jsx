@@ -16,6 +16,8 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     getVal(item, ["descripcion_especies", "descripcion_material", "DESCRIPCIÓN MATERIAL"]) ||
     "Sin descripción";
 
+  const [filtroNombre, setFiltroNombre] = useState("");
+
   // Agrupar por nombre visible
   // Queremos mostrar TODOS los materiales del catálogo incluso si no existen en el inventario
   const groups = useMemo(() => {
@@ -36,9 +38,19 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       map.get(key).items.push(item);
     });
 
+    // 1. Convertir a array primero
+    let arrayGrupos = Array.from(map.values());
+
+    // 2. Aplicar el filtro SI HAY ALGO escrito en el buscador
+    if (filtroNombre.trim() !== "") {
+      arrayGrupos = arrayGrupos.filter(g => 
+        g.nombre.toLowerCase().includes(filtroNombre.toLowerCase())
+      );
+    }
+
     // Finalmente, convertir a array y ordenar
-    return Array.from(map.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  }, [materiales, catalogo]);
+    return arrayGrupos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [materiales, catalogo, filtroNombre]);
 
   // Paginación de grupos
   const [paginaActual, setPaginaActual] = useState(1);
@@ -111,6 +123,17 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
         <CrearMaterialModal onClose={() => setShowCrear(false)} onCreated={() => { setShowCrear(false); onMaterialActualizado && onMaterialActualizado(); }} />
       )}
   <br />
+
+      <div className="field" style={{ margin: "10px 0", maxWidth: "400px" }}>
+        <label>Buscar material por nombre</label>
+        <input
+          type="text"
+          placeholder="Escribe para buscar..."
+          value={filtroNombre}
+          onChange={(e) => setFiltroNombre(e.target.value)}
+          style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '4px' }}
+        />
+      </div>
 
       <table
         border="1"
