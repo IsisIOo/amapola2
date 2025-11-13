@@ -30,29 +30,64 @@ def leer_usuarios():
 
 
 def insertar_usuario(usuario):
+    """
+    Inserta un usuario validando unicidad de email y nombre (case-insensitive).
+    Lanza ValueError con mensaje claro si ya existe.
+    """
     conn = get_connection()
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT INTO usuarios (nombre, email, perfil, contrasena) VALUES (%s, %s, %s, %s)",
-        (usuario["nombre"], usuario["email"], usuario["perfil"], usuario["contrasena"])
-    )
-    conn.commit()
-    cur.close()
-    conn.close()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    try:
+        nombre = (usuario.get("nombre") or "").strip()
+        email = (usuario.get("email") or "").strip()
+
+        # Validaciones de unicidad (case-insensitive)
+        cur.execute("SELECT 1 FROM usuarios WHERE LOWER(email) = LOWER(%s) LIMIT 1;", (email,))
+        if cur.fetchone():
+            raise ValueError("Ya existe un usuario con ese correo")
+
+        cur.execute("SELECT 1 FROM usuarios WHERE LOWER(nombre) = LOWER(%s) LIMIT 1;", (nombre,))
+        if cur.fetchone():
+            raise ValueError("Ya existe un usuario con ese nombre")
+
+        cur.execute(
+            "INSERT INTO usuarios (nombre, email, perfil, contrasena) VALUES (%s, %s, %s, %s)",
+            (nombre, email, usuario["perfil"], usuario.get("contrasena", ""))
+        )
+        conn.commit()
+    finally:
+        cur.close()
+        conn.close()
 
 
 def actualizar_usuario(email, data):
     conn = get_connection()
     cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
-    cur.execute(
-        "UPDATE usuarios SET nombre=%s, perfil=%s, contrasena=%s WHERE email=%s RETURNING nombre, email, perfil, contrasena",
-        (data.get("nombre"), data.get("perfil"), data.get("contrasena"), email)
-    )
-    row = cur.fetchone()
-    conn.commit()
-    cur.close()
-    conn.close()
-    return dict(row) if row else None
+    try:
+        # Validar unicidad de nombre si viene
+        nuevo_nombre = data.get("nombre")
+        if nuevo_nombre and str(nuevo_nombre).strip():
+            cur.execute(
+                """
+                SELECT 1 FROM usuarios
+                WHERE LOWER(nombre) = LOWER(%s)
+                  AND LOWER(email) <> LOWER(%s)
+                LIMIT 1;
+                """,
+                (str(nuevo_nombre).strip(), email)
+            )
+            if cur.fetchone():
+                raise ValueError("Ya existe un usuario con ese nombre")
+
+        cur.execute(
+            "UPDATE usuarios SET nombre=%s, perfil=%s, contrasena=%s WHERE email=%s RETURNING nombre, email, perfil, contrasena",
+            (data.get("nombre"), data.get("perfil"), data.get("contrasena"), email)
+        )
+        row = cur.fetchone()
+        conn.commit()
+        return dict(row) if row else None
+    finally:
+        cur.close()
+        conn.close()
 
 
 def eliminar_usuario(email):
@@ -565,6 +600,12 @@ def crear_sala(sala, fecha_incorporacion=None, responsable_incorporacion=None,
         conn = get_connection()
         cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
 
+        # Validación de unicidad del nombre de sala (case-insensitive)
+        sala_norm = (sala or "").strip()
+        cur.execute("SELECT 1 FROM salas WHERE LOWER(sala) = LOWER(%s) LIMIT 1;", (sala_norm,))
+        if cur.fetchone():
+            raise ValueError("Ya existe una sala con ese nombre")
+
         # Calcular un id seguro (MAX(id) + 1) para evitar conflictos si la secuencia está desincronizada
         cur.execute("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM salas;")
         row = cur.fetchone()
@@ -579,7 +620,7 @@ def crear_sala(sala, fecha_incorporacion=None, responsable_incorporacion=None,
                 fecha_cambio, lugar_cambio, responsable_actualizacion, fecha_ultima_modificacion
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *;
             """,
-            (next_id, sala, fecha_incorporacion, responsable_incorporacion,
+              (next_id, sala_norm, fecha_incorporacion, responsable_incorporacion,
              id_material, descripcion_material, cantidad, estado, observaciones,
              item, empresa, fecha, nro_factura, fecha_baja, motivo_cambio,
              fecha_cambio, lugar_cambio, responsable_actualizacion, fecha_ultima_modificacion)

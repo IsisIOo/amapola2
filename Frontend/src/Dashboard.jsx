@@ -214,11 +214,20 @@ function Dashboard({ onUserUpdate }) {
 
   // Actualizar usuario global si se edita el usuario actual
   const handleUserEdited = (userEditado) => {
-    const usuarioActual = JSON.parse(localStorage.getItem("user"));
-    if (usuarioActual && userEditado.email === usuarioActual.email) {
-      localStorage.setItem("user", JSON.stringify(userEditado));
+    try {
+      const actualSS = JSON.parse(sessionStorage.getItem("user"));
+      if (actualSS && userEditado && userEditado.email === actualSS.email) {
+        // Conservar id y otros campos que no vengan en la edición
+        const actualizado = { ...actualSS, ...userEditado };
+        sessionStorage.setItem("user", JSON.stringify(actualizado));
+        onUserUpdate?.(actualizado);
+      }
+    } catch (e) {
+      console.warn("No se pudo actualizar sessionStorage del usuario:", e);
+      // fallback mínimo: propagar lo que tenemos
       onUserUpdate?.(userEditado);
     }
+
     // Recargar usuarios
     fetch("http://127.0.0.1:5000/usuarios")
       .then((res) => res.json())

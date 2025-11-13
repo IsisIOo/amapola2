@@ -39237,3 +39237,10 @@ FROM json_populate_recordset(
     "RESPONSABLE DE ACTUALIZACIÓN" INT,
     "fecha de ultima modificacion del elemento" TEXT
 );
+
+  -- Unicidad case-insensitive para evitar duplicados (corre tras cargar datos)
+  -- Usuarios: email único y nombre único sin considerar mayúsculas/minúsculas
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_email_ci ON usuarios (LOWER(email));
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_nombre_ci ON usuarios (LOWER(nombre));
+  -- Salas: nombre único sin considerar mayúsculas/minúsculas
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_salas_sala_ci ON salas (LOWER(sala));

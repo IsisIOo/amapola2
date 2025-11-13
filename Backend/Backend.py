@@ -26,6 +26,8 @@ def api_crear_usuario():
         }
         db.insertar_usuario(usuario)
         return jsonify({"mensaje": "Usuario creado exitosamente", "usuario": usuario})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 409
     except Exception as e:
         return jsonify({"error": str(e)}), 400     
 
@@ -39,6 +41,8 @@ def api_editar_usuario(email):
             return jsonify({"mensaje": "Usuario actualizado", "usuario": actualizado})
         else:
             return jsonify({"error": "Usuario no encontrado"}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 409
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
@@ -796,6 +800,8 @@ def api_crear_sala():
             return jsonify(nueva_sala), 201
         else:
             return jsonify({"error": "Error al crear sala en la base de datos"}), 500
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 409
     except Exception as exc:
         import traceback
         tb = traceback.format_exc()
