@@ -164,6 +164,17 @@ function Dashboard({ onUserUpdate }) {
     cargarDatosIniciales();
   }, []);
 
+  // Escuchar eventos globales para refrescar salas cuando otros módulos las cambian
+  useEffect(() => {
+    const onSalasChanged = () => {
+      recargarSalas();
+    };
+    window.addEventListener('salas:changed', onSalasChanged);
+    return () => {
+      window.removeEventListener('salas:changed', onSalasChanged);
+    };
+  }, []);
+
   const obtenerInventarioSala = async (nombreSala) => {
     try {
       // Evitar doble-encoding: si el nombre ya contiene secuencias %xx, intentamos decodificarlo primero

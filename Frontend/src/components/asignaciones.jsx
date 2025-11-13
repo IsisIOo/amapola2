@@ -8,6 +8,21 @@ export default function Asignaciones() {
   const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingMap, setSavingMap] = useState({});
+  const [modalCrearSalaVisible, setModalCrearSalaVisible] = useState(false);
+  const [crearForm, setCrearForm] = useState({ sala: "", responsable_actualizacion: "" });
+  const [modalRenombrarVisible, setModalRenombrarVisible] = useState(false);
+  const [renombrarForm, setRenombrarForm] = useState({ actual: "", nuevo: "" });
+  const [toasts, setToasts] = useState([]);
+
+  const removeToast = (id) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  };
+
+  const showToast = (type, message) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts(prev => [...prev, { id, type, message }]);
+    setTimeout(() => removeToast(id), 3500);
+  };
 
   // Construye la lista fusionada única a partir de salas y encargadosRaw
   const buildMerged = (salasArr = [], encargadosArr = []) => {
@@ -84,18 +99,9 @@ export default function Asignaciones() {
 
     // carga inicial
     load();
-
-    // Re-cargar si se crean o actualizan salas o encargados en otra parte de la app
-    const onSalasChanged = () => { if (!cancelled) load(); };
-    const onEncargadosChanged = () => { if (!cancelled) load(); };
-
-    window.addEventListener('salas:changed', onSalasChanged);
-    window.addEventListener('encargados:changed', onEncargadosChanged);
-
+    
     return () => {
       cancelled = true;
-      window.removeEventListener('salas:changed', onSalasChanged);
-      window.removeEventListener('encargados:changed', onEncargadosChanged);
     };
   }, []);
 
@@ -124,15 +130,166 @@ export default function Asignaciones() {
       try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){ }
     } catch (err) {
       console.error('Fallo actualizando asignación:', err);
-      alert('No se pudo actualizar la asignación');
+      showToast('error', 'No se pudo actualizar la asignación');
     } finally {
       setSavingMap(prev => ({ ...prev, [nombre]: false }));
     }
   };
 
+  const handleRename = (nombreActual) => {
+    setRenombrarForm({ actual: nombreActual, nuevo: nombreActual });
+    setModalRenombrarVisible(true);
+  };
+
+  const handleRenombrarFormChange = (campo, valor) => {
+    setRenombrarForm(f => ({ ...f, [campo]: valor }));
+  };
+
+  const handleSubmitRenombrarSala = async () => {
+    const actual = renombrarForm.actual || '';
+    const nuevo = (renombrarForm.nuevo || '').trim();
+    if (!nuevo) { showToast('error', "El nuevo nombre es obligatorio"); return; }
+    if (nuevo.toLowerCase() === actual.trim().toLowerCase()) { setModalRenombrarVisible(false); return; }
+    try {
+      const res = await fetch('http://127.0.0.1:5000/salas/renombrar', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sala_actual: actual, nueva_sala: nuevo })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'No se pudo renombrar la sala');
+
+      const nuevaTrim = nuevo;
+      try { window.dispatchEvent(new Event('salas:changed')); } catch(_) { }
+
+      const newSalas = (Array.isArray(salas) ? salas : []).map(s => {
+        const rawNombre = s?.sala ?? s?.SALA ?? s?.nombre ?? s?.nombre_sala ?? '';
+        const isMatch = String(rawNombre ?? '').trim().toLowerCase() === actual.trim().toLowerCase();
+        if (!isMatch) return s;
+        const copy = { ...s };
+        if ('sala' in copy) copy.sala = nuevaTrim;
+        else if ('SALA' in copy) copy.SALA = nuevaTrim;
+        else if ('nombre' in copy) copy.nombre = nuevaTrim;
+        else if ('nombre_sala' in copy) copy.nombre_sala = nuevaTrim;
+        else copy.sala = nuevaTrim;
+        return copy;
+      });
+      const newRaw = (Array.isArray(encargadosRaw) ? encargadosRaw : []).map(e => {
+        const isMatch = String(e?.nombre || '').trim().toLowerCase() === actual.trim().toLowerCase();
+        return isMatch ? { ...e, nombre: nuevaTrim } : e;
+      });
+      setSalas(newSalas);
+      setEncargadosRaw(newRaw);
+      setEncargados(buildMerged(newSalas, newRaw));
+      setModalRenombrarVisible(false);
+      showToast('success', 'Sala renombrada');
+    } catch (e) {
+      showToast('error', e.message || 'Error al renombrar sala');
+    }
+  };
+
+  const handleDeleteSala = async (nombre) => {
+    if (!confirm(`¿Eliminar TODA la sala "${nombre}" y sus registros?`)) return;
+    try {
+      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_por_nombre/${encodeURIComponent(nombre)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'No se pudo eliminar la sala');
+      // Notificar a otras vistas y actualizar estados locales
+      try { window.dispatchEvent(new Event('salas:changed')); } catch(_) { }
+      const targetLc = nombre.trim().toLowerCase();
+      const newSalas = (Array.isArray(salas) ? salas : []).filter(s => String((s?.sala ?? s?.SALA ?? s?.nombre ?? s?.nombre_sala) || '').trim().toLowerCase() !== targetLc);
+      const newRaw = (Array.isArray(encargadosRaw) ? encargadosRaw : []).filter(e => String(e?.nombre || '').trim().toLowerCase() !== targetLc);
+      setSalas(newSalas);
+      setEncargadosRaw(newRaw);
+      setEncargados(buildMerged(newSalas, newRaw));
+      showToast('success', 'Sala eliminada');
+    } catch (e) {
+      showToast('error', e.message || 'Error al eliminar sala');
+    }
+  };
+
+  const handleCrearFormChange = (campo, valor) => {
+    setCrearForm((f) => ({ ...f, [campo]: valor }));
+  };
+
+  const handleCrearSala = async () => {
+    const hoy = new Date().toISOString().split('T')[0];
+    const user = JSON.parse(sessionStorage.getItem('user'));
+    if (!crearForm.sala || !crearForm.sala.trim()) {
+      showToast('error', "El campo 'Sala' es obligatorio");
+      return;
+    }
+    try {
+      const responsableId = crearForm.responsable_actualizacion || user?.id || null;
+      const res = await fetch('http://127.0.0.1:5000/salas/crear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sala: crearForm.sala.trim(),
+          fecha_incorporacion: hoy,
+          responsable_incorporacion: user?.nombre || 'Usuario',
+          responsable_actualizacion: responsableId,
+          fecha_ultima_modificacion: hoy,
+          estado: 'Crear Sala'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'No se pudo crear la sala');
+
+      // Enlazar encargado en tabla Encargados
+      if (responsableId != null) {
+        try {
+          await fetch('http://127.0.0.1:5000/encargados/actualizar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre: crearForm.sala.trim(), encargado_id: Number(responsableId) })
+          });
+          try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){ }
+        } catch (e) {
+          console.warn('No se pudo enlazar encargado automáticamente:', e);
+        }
+      }
+
+      // Cerrar y limpiar
+      setModalCrearSalaVisible(false);
+      setCrearForm({ sala: "", responsable_actualizacion: "" });
+
+      // Actualizar estados locales y notificar sidebar (sin re-fetch)
+      const nuevaSalaNombre = crearForm.sala.trim();
+      const responsableIdNum = responsableId != null ? Number(responsableId) : null;
+
+      try { window.dispatchEvent(new Event('salas:changed')); } catch(_) { }
+
+      const newRaw = (() => {
+        const nombreLc = nuevaSalaNombre.toLowerCase();
+        const prev = Array.isArray(encargadosRaw) ? encargadosRaw : [];
+        const idx = prev.findIndex(x => String(x?.nombre || '').trim().toLowerCase() === nombreLc);
+        const updated = [...prev];
+        if (idx >= 0) {
+          updated[idx] = { ...updated[idx], nombre: nuevaSalaNombre, encargado_id: responsableIdNum };
+        } else {
+          updated.push({ nombre: nuevaSalaNombre, encargado_id: responsableIdNum });
+        }
+        return updated;
+      })();
+
+      const newSalas = [...(Array.isArray(salas) ? salas : []), { sala: nuevaSalaNombre }];
+
+      setEncargadosRaw(newRaw);
+      setSalas(newSalas);
+      setEncargados(buildMerged(newSalas, newRaw));
+      showToast('success', 'Sala creada');
+    } catch (e) {
+      showToast('error', e.message || 'Error al crear sala');
+    }
+  };
+
   return (
     <div className="asignaciones-page">
-      <h2>Asignaciones</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Asignaciones</h2>
+        <button className="btn-nueva-sala" onClick={() => setModalCrearSalaVisible(true)} title="Crear nueva sala">+ Nueva sala</button>
+      </div>
       <p className="muted">Gestiona qué usuario está encargado de cada sala. Asignar un usuario le otorgará permisos de edición sobre esa sala.</p>
 
       {loading ? (
@@ -153,6 +310,10 @@ export default function Asignaciones() {
                     ))}
                   </select>
                 </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn-editar" onClick={() => handleRename(e.nombre)} title="Renombrar sala">Editar</button>
+                  <button className="btn btn-ghost" onClick={() => handleDeleteSala(e.nombre)} title="Eliminar sala" style={{ color: '#ffffffff' }}>Eliminar</button>
+                </div>
                 <div className="asignacion-saving">
                   {savingMap[e.nombre] ? 'Guardando...' : ''}
                 </div>
@@ -161,6 +322,96 @@ export default function Asignaciones() {
           )}
         </div>
       )}
+      {modalCrearSalaVisible && (
+        <div className="modal-backdrop" onClick={() => setModalCrearSalaVisible(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <h3>Crear Nueva Sala</h3>
+            <div className="form-grid">
+              <div className="field">
+                <label>Sala *</label>
+                <input
+                  type="text"
+                  value={crearForm.sala}
+                  onChange={e => handleCrearFormChange('sala', e.target.value)}
+                  placeholder="Nombre de la sala"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>Responsable de actualización</label>
+                <select
+                  value={crearForm.responsable_actualizacion}
+                  onChange={e => handleCrearFormChange('responsable_actualizacion', e.target.value)}
+                >
+                  <option value="">Selecciona responsable</option>
+                  {usuarios.map(u => (
+                    <option key={u.id} value={u.id}>{u.nombre}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          <div
+            className="modal-actions"
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end', 
+              gap: '10px',               
+              marginTop: '20px'           
+            }}
+          >
+            <button
+              className="btn btn-ghost"
+              onClick={() => setModalCrearSalaVisible(false)}
+            >
+              Cancelar
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={handleCrearSala}
+            >
+              Crear Sala
+            </button>
+          </div>
+          </div>
+        </div>
+      )}
+      {modalRenombrarVisible && (
+        <div className="modal-backdrop" onClick={() => setModalRenombrarVisible(false)}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+            <h3>Renombrar Sala</h3>
+            <div className="form-grid">
+              <div className="field">
+                <label>Nombre actual</label>
+                <input type="text" value={renombrarForm.actual} readOnly />
+              </div>
+              <div className="field">
+                <label>Nuevo nombre *</label>
+                <input
+                  type="text"
+                  value={renombrarForm.nuevo}
+                  onChange={e => handleRenombrarFormChange('nuevo', e.target.value)}
+                  placeholder="Nuevo nombre de la sala"
+                  required
+                />
+              </div>
+            </div>
+            <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <button className="btn btn-ghost" onClick={() => setModalRenombrarVisible(false)}>Cancelar</button>
+              <button className="btn btn-primary" onClick={handleSubmitRenombrarSala}>Guardar cambios</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Toasts */}
+      <div className="toast-container" aria-live="polite" aria-atomic="true">
+        {toasts.map(t => (
+          <div key={t.id} className={`toast ${t.type ? `toast-${t.type}` : ''}`}>
+            <div className="toast-message">{t.message}</div>
+            <button className="toast-close" onClick={() => removeToast(t.id)} aria-label="Cerrar">×</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
+

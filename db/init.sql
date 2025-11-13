@@ -39244,3 +39244,5 @@ FROM json_populate_recordset(
   CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_nombre_ci ON usuarios (LOWER(nombre));
   -- Salas: nombre único sin considerar mayúsculas/minúsculas
   CREATE UNIQUE INDEX IF NOT EXISTS ux_salas_sala_ci ON salas (LOWER(sala));
+  -- Encargados: nombre único sin considerar mayúsculas/minúsculas
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_encargados_nombre_ci ON encargados (LOWER(nombre));

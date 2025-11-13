@@ -124,6 +124,126 @@ def leer_salas():
         if conn:
             conn.close()
 
+# ================== Encargados ==================
+
+def obtener_encargados():
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cur.execute("SELECT id, nombre, encargado_id FROM encargados ORDER BY nombre ASC;")
+        rows = cur.fetchall() or []
+        return [dict(r) for r in rows]
+    except Exception as e:
+        print("Error al obtener encargados:", e)
+        return []
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def upsert_encargado(nombre, encargado_id):
+    """
+    Crea o actualiza la relación de encargado por nombre de sala (case-insensitive).
+    Si existe una fila con el mismo nombre (ignora mayúsculas), actualiza encargado_id.
+    Si no existe, inserta con id = COALESCE(MAX(id),0)+1.
+    Retorna el registro final como dict.
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        nombre_norm = (nombre or "").strip()
+        if not nombre_norm:
+            raise ValueError("Nombre inválido")
+
+        # Buscar si existe por nombre (case-insensitive)
+        cur.execute("SELECT * FROM encargados WHERE LOWER(nombre) = LOWER(%s) LIMIT 1;", (nombre_norm,))
+        row = cur.fetchone()
+        if row:
+            cur.execute(
+                "UPDATE encargados SET encargado_id = %s WHERE id = %s RETURNING *;",
+                (encargado_id, row["id"]) 
+            )
+            updated = cur.fetchone()
+            conn.commit()
+            return dict(updated) if updated else dict(row)
+
+        # Insertar nuevo
+        cur.execute("SELECT COALESCE(MAX(id),0)+1 AS next_id FROM encargados;")
+        next_row = cur.fetchone()
+        next_id = int(next_row["next_id"]) if next_row and "next_id" in next_row else 1
+        cur.execute(
+            "INSERT INTO encargados (id, nombre, encargado_id) VALUES (%s, %s, %s) RETURNING *;",
+            (next_id, nombre_norm, encargado_id)
+        )
+        inserted = cur.fetchone()
+        conn.commit()
+        return dict(inserted) if inserted else {"id": next_id, "nombre": nombre_norm, "encargado_id": encargado_id}
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def renombrar_encargado_nombre(sala_actual, nueva_sala):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        old_name = (sala_actual or "").strip()
+        new_name = (nueva_sala or "").strip()
+        if not old_name or not new_name:
+            return 0
+        cur.execute(
+            "UPDATE encargados SET nombre = %s WHERE LOWER(nombre) = LOWER(%s) RETURNING id;",
+            (new_name, old_name)
+        )
+        rows = cur.fetchall() or []
+        conn.commit()
+        return len(rows)
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def eliminar_encargado_por_nombre(nombre):
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        nom = (nombre or "").strip()
+        if not nom:
+            return 0
+        cur.execute("DELETE FROM encargados WHERE LOWER(nombre) = LOWER(%s) RETURNING id;", (nom,))
+        rows = cur.fetchall() or []
+        conn.commit()
+        return len(rows)
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
 def obtener_salas():
     try:
         conn = get_connection()
@@ -637,6 +757,79 @@ def crear_sala(sala, fecha_incorporacion=None, responsable_incorporacion=None,
     except Exception as e:
         print("Error al crear sala:", e)
         return None
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def renombrar_sala(sala_actual, nueva_sala):
+    """
+    Renombra una sala (todas sus filas en la tabla 'salas') a un nuevo nombre.
+    Valida que no exista otra sala con el nombre objetivo (case-insensitive).
+    Retorna la cantidad de filas actualizadas.
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        old_name = (sala_actual or "").strip()
+        new_name = (nueva_sala or "").strip()
+        if not old_name or not new_name:
+            raise ValueError("Se requieren nombres de sala válidos")
+
+        # Si el nombre no cambia (ignorando mayúsculas), no hacer nada
+        if old_name.lower() == new_name.lower():
+            return 0
+
+        # Validar que no exista ya la nueva sala
+        cur.execute("SELECT 1 FROM salas WHERE LOWER(sala) = LOWER(%s) LIMIT 1;", (new_name,))
+        if cur.fetchone():
+            raise ValueError("Ya existe una sala con ese nombre")
+
+        # Actualizar todas las filas de esa sala
+        cur.execute(
+            "UPDATE salas SET sala = %s, fecha_ultima_modificacion = NOW() WHERE LOWER(sala) = LOWER(%s) RETURNING id;",
+            (new_name, old_name)
+        )
+        updated_rows = cur.fetchall() or []
+        conn.commit()
+        return len(updated_rows)
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+def eliminar_sala_por_nombre(nombre_sala):
+    """
+    Elimina TODAS las filas de la tabla 'salas' que correspondan a un nombre de sala dado
+    (case-insensitive). No toca la tabla 'materiales'. Retorna cantidad de filas borradas.
+    """
+    conn = None
+    cur = None
+    try:
+        conn = get_connection()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+
+        nombre = (nombre_sala or "").strip()
+        if not nombre:
+            raise ValueError("Nombre de sala inválido")
+
+        cur.execute("DELETE FROM salas WHERE LOWER(sala) = LOWER(%s) RETURNING id;", (nombre,))
+        deleted = cur.fetchall() or []
+        conn.commit()
+        return len(deleted)
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        raise e
     finally:
         if cur:
             cur.close()

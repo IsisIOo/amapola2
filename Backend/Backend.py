@@ -395,66 +395,38 @@ def get_image(filename):
     return send_from_directory("imagenes", filename)
 
 
-# Endpoint para devolver el contenido de Backend/encargados.json
+# Encargados: ahora desde la base de datos
 @app.route('/encargados', methods=['GET'])
 def api_get_encargados():
     try:
-        ruta = os.path.join(os.path.dirname(__file__), 'encargados.json')
-        if not os.path.exists(ruta):
-            return jsonify([])
-        with open(ruta, 'r', encoding='utf8') as f:
-            datos = json.load(f)
+        datos = db.obtener_encargados()
         return jsonify(datos)
     except Exception as e:
-        print('Error leyendo encargados.json:', e)
+        print('Error leyendo encargados (DB):', e)
         return jsonify([])
 
 
 @app.route('/encargados/actualizar', methods=['POST'])
 def api_actualizar_encargado():
     """
-    Actualiza o crea una entrada en Backend/encargados.json.
-    Recibe JSON { nombre: <nombre_sala>, encargado_id: <id_usuario> }
+    Actualiza o crea una entrada en la tabla Encargados.
+    Recibe JSON { nombre: <nombre_sala>, encargado_id: <id_usuario|null> }
+    Devuelve la lista actualizada.
     """
     try:
         data = request.get_json() or {}
         nombre = data.get('nombre')
         encargado_id = data.get('encargado_id')
+        if encargado_id is not None and str(encargado_id).strip() == '':
+            encargado_id = None
         if not nombre:
             return jsonify({'error': 'Se requiere campo nombre'}), 400
 
-        ruta = os.path.join(os.path.dirname(__file__), 'encargados.json')
-        # Leer contenido existente
-        if os.path.exists(ruta):
-            with open(ruta, 'r', encoding='utf8') as f:
-                lista = json.load(f)
-        else:
-            lista = []
-
-        # Normalizar nombre para buscar coincidencias exactas en el campo "nombre"
-        nombre_norm = str(nombre).strip()
-        encontrado = False
-        for item in lista:
-            if item and str(item.get('nombre', '')).strip() == nombre_norm:
-                item['encargado_id'] = int(encargado_id) if encargado_id is not None and str(encargado_id).isdigit() else encargado_id
-                encontrado = True
-                break
-
-        if not encontrado:
-            nuevo = {
-                'id': max([it.get('id', 0) for it in lista], default=0) + 1,
-                'nombre': nombre_norm,
-                'encargado_id': int(encargado_id) if encargado_id is not None and str(encargado_id).isdigit() else encargado_id
-            }
-            lista.append(nuevo)
-
-        # Guardar de vuelta
-        with open(ruta, 'w', encoding='utf8') as f:
-            json.dump(lista, f, ensure_ascii=False, indent=4)
-
+        db.upsert_encargado(nombre, int(encargado_id) if isinstance(encargado_id, str) and encargado_id.isdigit() else encargado_id)
+        lista = db.obtener_encargados()
         return jsonify({'status': 'ok', 'lista': lista}), 200
     except Exception as e:
-        print('Error actualizando encargados.json:', e)
+        print('Error actualizando encargados (DB):', e)
         return jsonify({'error': str(e)}), 500
 
 #-------------------------------------------------------------------------------------------------------
@@ -807,6 +779,50 @@ def api_crear_sala():
         tb = traceback.format_exc()
         print("Excepción en api_crear_sala:")
         print(tb)
+
+@app.route("/salas/renombrar", methods=["PUT"])
+def api_renombrar_sala():
+    try:
+        data = request.get_json() or {}
+        sala_actual = (data.get("sala_actual") or "").strip()
+        nueva_sala = (data.get("nueva_sala") or "").strip()
+        if not sala_actual or not nueva_sala:
+            return jsonify({"error": "Se requieren 'sala_actual' y 'nueva_sala'"}), 400
+
+        # DB: renombrar en todas las filas de salas
+        cantidad = db.renombrar_sala(sala_actual, nueva_sala)
+
+        # Actualizar en tabla encargados (si existe registro)
+        try:
+            db.renombrar_encargado_nombre(sala_actual, nueva_sala)
+        except Exception as e:
+            print('Advertencia: no se pudo actualizar Encargados en renombrado:', e)
+
+        return jsonify({"mensaje": "Sala renombrada", "filas_actualizadas": cantidad}), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 409
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@app.route("/salas/eliminar_por_nombre/<path:nombre_sala>", methods=["DELETE"])
+def api_eliminar_sala_por_nombre(nombre_sala):
+    try:
+        nombre = (nombre_sala or "").strip()
+        if not nombre:
+            return jsonify({"error": "Nombre de sala inválido"}), 400
+
+        # DB: eliminar todas las filas de esa sala
+        cantidad = db.eliminar_sala_por_nombre(nombre)
+
+        # Limpiar en tabla Encargados si había un registro para esa sala
+        try:
+            db.eliminar_encargado_por_nombre(nombre)
+        except Exception as e:
+            print('Advertencia: no se pudo limpiar Encargados en borrado de sala:', e)
+
+        return jsonify({"mensaje": "Sala eliminada", "filas_borradas": cantidad}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 
