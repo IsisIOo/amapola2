@@ -4,7 +4,14 @@ import { FaBars, FaTimes } from "react-icons/fa";
 export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpen, onToggle, selectedSala, selectedVista }) {
   // Eliminar nombres duplicados de salas
   const salasUnicas = Array.from(new Set((salas || []).map((s) => (s && (s.sala || s.SALA)) || '').filter(Boolean)));
-  const user = typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem("user") || 'null') : null;
+  // Leer `user` una vez al montar para evitar que su referencia cambie cada render
+  const [user] = useState(() => {
+    try {
+      return typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem("user") || 'null') : null;
+    } catch (e) {
+      return null;
+    }
+  });
   // Determinar si hay una sala seleccionada activa.
   const activeSalaName = (selectedVista === 'sala' && selectedSala) ? String(selectedSala).trim().toLowerCase() : null;
 
