@@ -4,6 +4,8 @@ import { FaBars, FaTimes } from "react-icons/fa";
 export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpen, onToggle, selectedSala, selectedVista }) {
   // Eliminar nombres duplicados de salas
   const salasUnicas = Array.from(new Set((salas || []).map((s) => (s && (s.sala || s.SALA)) || '').filter(Boolean)));
+  // Orden natural: números en orden lógico (1,2,3,10,11...)
+  const salasUnicasOrdenadas = [...salasUnicas].sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' }));
   // Leer `user` una vez al montar para evitar que su referencia cambie cada render
   const [user] = useState(() => {
     try {
@@ -53,7 +55,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
     const salaObj = (salas || []).find(s => String((s.sala || s.SALA || '')).trim().toLowerCase() === keyNorm);
     return salaObj || { sala: String(nombre || '').trim() };
   });
-  const salasNoAsignadas = salasUnicas.filter(n => !assignedSet.has(String(n).trim().toLowerCase()));
+  const salasNoAsignadas = salasUnicasOrdenadas.filter(n => !assignedSet.has(String(n).trim().toLowerCase()));
 
   return (
     <>
@@ -165,7 +167,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
                     onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
                     onClick={() => { onChangeVista("usuarios"); }}
                   >
-                    Usuarios
+                    Usuarios Ingresados
                   </li>
                 );
               })()
@@ -215,7 +217,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
                     onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
                     onClick={() => { onChangeVista("prestamos"); }}
                   >
-                    Préstamos
+                    Préstamos de material
                   </li>
                 );
               })()
@@ -240,7 +242,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
                     onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
                     onClick={() => { onChangeVista("salas"); }}
                   >
-                    Todas las Salas
+                    Inventario total
                   </li>
                 );
               })()
@@ -265,7 +267,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
                     onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
                     onClick={() => { onChangeVista("historial"); }}
                   >
-                    Historial
+                    Historial de acciones
                   </li>
                 );
               })()
@@ -290,7 +292,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
                     onMouseOut={(e) => !isActive && (e.currentTarget.style.backgroundColor = "transparent")}
                     onClick={() => { onChangeVista("asignaciones"); }}
                   >
-                    Asignaciones
+                    Asignación de Salas
                   </li>
                 );
               })()
