@@ -11,12 +11,34 @@ load_dotenv()
 
 # Configurar conexión a PostgreSQL
 def get_connection():
+    """Obtiene una conexión a PostgreSQL usando env vars comunes en Render.
+
+    Prioridad:
+    1. Usar `DATABASE_URL` si existe (agregando sslmode=require si no está).
+    2. Usar variables específicas: DB_* o PG_*.
+    """
+    dsn = os.getenv("DATABASE_URL")
+    if dsn:
+        # Asegurar SSL en Render
+        if "sslmode=" not in dsn:
+            sep = "&" if "?" in dsn else "?"
+            dsn = f"{dsn}{sep}sslmode=require"
+        return psycopg2.connect(dsn)
+
+    database = os.getenv("DB_NAME") or os.getenv("PGDATABASE")
+    user = os.getenv("DB_USER") or os.getenv("PGUSER")
+    password = os.getenv("DB_PASSWORD") or os.getenv("PGPASSWORD")
+    host = os.getenv("DB_HOST") or os.getenv("PGHOST")
+    port = os.getenv("DB_PORT") or os.getenv("PGPORT")
+    sslmode = os.getenv("DB_SSLMODE", "require")
+
     return psycopg2.connect(
-        database=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT")
+        database=database,
+        user=user,
+        password=password,
+        host=host,
+        port=port,
+        sslmode=sslmode
     )
 
 @contextmanager
@@ -1039,9 +1061,14 @@ def sincronizar_secuencias():
         
         print("Sincronización de secuencias completada")
 
-# Inicializar tablas y sincronizar secuencias al importar
-crear_tabla_historial()
-crear_tabla_prestamos()
+def init_database():
+    """Inicializa tablas necesarias y sincroniza secuencias.
 
-# Ejecutar sincronización de secuencias (opcional, se puede llamar manualmente)
-# sincronizar_secuencias()
+    Debe llamarse explícitamente desde la app (por ejemplo, al iniciar).
+    """
+    crear_tabla_historial()
+    crear_tabla_prestamos()
+    try:
+        sincronizar_secuencias()
+    except Exception as e:
+        print(f"Advertencia: fallo al sincronizar secuencias: {e}")

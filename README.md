@@ -57,6 +57,8 @@ A continuación, cómo publicar el proyecto en Render usando los planes gratuito
   - `DB_USER` → From Database → user
   - `DB_PASSWORD` → From Database → password
   - (Opcional) `PYTHONUNBUFFERED=1`
+  - Alternativa: enlaza `DATABASE_URL` o las `PG*` (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`); el backend las detecta automáticamente.
+  - Seguridad: Render Postgres requiere TLS; el backend fuerza `sslmode=require` al conectar.
 - No definas `PORT` (Render lo inyecta). El backend expone CORS por defecto.
 
 Nota: Si accidentalmente eliges “Docker” para el backend, entonces usa:
@@ -90,3 +92,8 @@ Si Render exige una ruta de verificación, puedes usar un endpoint público exis
 ## Notas sobre variables de entorno
 - Local: el archivo `.env` de la raíz se usa para `docker-compose` (no afecta a Render).
 - Render: se configuran variables en el panel del servicio. Para el backend, usa las 5 variables `DB_*` mapeadas “From Database”. Para el frontend, sólo `VITE_API_HOST` enlazado “From Service” al backend.
+
+### Troubleshooting conexión a Postgres en Render
+- Error `psycopg2.OperationalError ... /var/run/postgresql/.s.PGSQL.5432`: indica que faltan variables de conexión y psycopg2 intentó socket local.
+- Solución: agrega las variables desde la DB en Render (ya sea `DB_*`, `PG*` o `DATABASE_URL`).
+- Asegúrate de no definir `PORT` manualmente; Render lo inyecta. Re‐deploy y revisa logs.
