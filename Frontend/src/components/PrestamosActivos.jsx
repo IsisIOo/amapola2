@@ -76,16 +76,19 @@ export default function PrestamosActivos() {
 
     return (
         <div className="history-table-card">
-            <div className="history-table-header">
-                <h3>Préstamos Activos</h3>
-                <button 
-                    className="btn btn-primary" 
-                    onClick={cargarPrestamos} 
+            <div className="history-table-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12 }}>
+                <h3 style={{ margin:0 }}>Préstamos</h3>
+                <button
+                    className="btn btn-primary"
+                    onClick={cargarPrestamos}
                     disabled={loading}
                 >
                     {loading ? "Cargando..." : "Actualizar"}
                 </button>
             </div>
+            <p style={{ margin:'6px 0 12px', fontSize:13, color:'#555', lineHeight:1.4 }}>
+                Registro de los préstamos de materiales a personas externas al colegio. Incluye fechas comprometidas de devolución y marca en rojo aquellos ya vencidos.
+            </p>
             <div className="history-table-scroll">
                 <table className="history-table">
                     <thead>

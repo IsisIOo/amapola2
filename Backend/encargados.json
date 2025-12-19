@@ -208,20 +208,5 @@
         "id": 42,
         "nombre": "Terapia Ocupacional",
         "encargado_id": 1
-    },
-    {
-        "id": 43,
-        "nombre": "Sala de tuto",
-        "encargado_id": 3
-    },
-    {
-        "id": 44,
-        "nombre": "Sala de diversión",
-        "encargado_id": 17
-    },
-    {
-        "id": 45,
-        "nombre": "BAÑOS 1 MUJERES",
-        "encargado_id": 1
     }
 ]

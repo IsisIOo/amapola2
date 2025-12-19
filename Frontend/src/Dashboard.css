@@ -40,6 +40,30 @@
     gap: 16px;
 }
 
+.usuarios-header {
+  display: flex;
+  justify-content: space-between; 
+  margin-bottom: 15px;
+}
+
+.btn-add-user2 {
+  background: #e63e7c;
+  border: none;
+  color: #fff;
+  border-radius: 8px;
+  padding: 10px 14px;   
+  font-size: 14px;     
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.btn-add-user2:hover {
+  background: #c92a5c;
+  transform: translateY(-2px); /* SE LEVANTA 2px */
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15); /* sombra suave */
+}
+
 .users-footer,
 .usuarios-wrap .users-footer {
     display: flex;
@@ -116,6 +140,27 @@
     gap: 6px;
 }
 
+/* Inputs en modales y formularios: borde un poco más oscuro para contraste */
+.field input,
+.modal input,
+.backdrop input,
+input.search-input {
+    border: 2px solid #bdbdbd;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #fff;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.field input:focus,
+.modal input:focus,
+.backdrop input:focus,
+input.search-input:focus {
+    border-color: #8b8b8b;
+    box-shadow: 0 0 6px rgba(0,0,0,0.06);
+    outline: none;
+}
+
 .req {
     color: #c22727;
 }
@@ -172,4 +217,38 @@
   max-width: 100% !important;
   min-width: 0;
   box-sizing: border-box;
+}
+
+.usuarios-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+/* Contenedor del título + total */
+
+.titulo-con-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.total-usuarios {
+  font-size: 14px;
+  color: #555;
+  margin-top: 2px; /* queda bien alineado con el título */
+}
+
+/* Descripción debajo */
+.descripcion-usuarios {
+  margin: 0 0 16px 0;
+  font-size: 14px;
+  color: #666;
 }

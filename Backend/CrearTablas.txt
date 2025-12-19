@@ -169,5 +169,5 @@ FROM json_populate_recordset(
 -- Evita usuarios con el mismo correo/nombre y salas con el mismo nombre (ignorando mayúsculas/minúsculas)
 CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_email_ci ON usuarios (LOWER(email));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_usuarios_nombre_ci ON usuarios (LOWER(nombre));
-CREATE UNIQUE INDEX IF NOT EXISTS ux_salas_sala_ci ON salas (LOWER(sala));
+-- CREATE UNIQUE INDEX IF NOT EXISTS ux_salas_sala_ci ON salas (LOWER(sala));
 CREATE UNIQUE INDEX IF NOT EXISTS ux_encargados_nombre_ci ON encargados (LOWER(nombre));

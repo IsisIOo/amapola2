@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { PiMicrosoftExcelLogoFill } from "react-icons/pi";
+
+
 import "./HistoryTable.css";
 
 export default function HistoryTable() {
@@ -7,6 +10,7 @@ export default function HistoryTable() {
   const [paginaActual, setPaginaActual] = useState(1);
   const [filtroAccion, setFiltroAccion] = useState("");
   const [filtroUsuario, setFiltroUsuario] = useState("");
+  const [filtroCategoria, setFiltroCategoria] = useState("");
   const registrosPorPagina = 15;
 
   // Cargar historial desde el backend
@@ -31,6 +35,9 @@ export default function HistoryTable() {
 
   useEffect(() => {
     cargarHistorial();
+    const onChanged = () => { cargarHistorial(); };
+    window.addEventListener('historial:changed', onChanged);
+    return () => window.removeEventListener('historial:changed', onChanged);
   }, []);
 
   // Filtrar y paginar datos
@@ -45,12 +52,23 @@ export default function HistoryTable() {
 
     if (filtroUsuario) {
       filtrados = filtrados.filter(item => 
-        item.usuario_nombre.toLowerCase().includes(filtroUsuario.toLowerCase())
+        (item.usuario_nombre || "").toLowerCase().includes(filtroUsuario.toLowerCase())
       );
     }
 
+    if (filtroCategoria) {
+      const accionesUsuario = new Set(['crear_usuario','actualizar_usuario','eliminar_usuario']);
+      const accionesMaterial = new Set(['crear_material','asignar_material','editar_material','transferir_material','dar_baja','eliminar_material']);
+      const accionesSala = new Set(['crear_sala','renombrar_sala','eliminar_sala','asignar_encargado']);
+      filtrados = filtrados.filter(item => {
+        const a = item.accion;
+        const categoria = accionesUsuario.has(a) ? 'usuario' : accionesMaterial.has(a) ? 'material' : accionesSala.has(a) ? 'sala' : 'otro';
+        return categoria === filtroCategoria;
+      });
+    }
+
     return filtrados;
-  }, [historial, filtroAccion, filtroUsuario]);
+  }, [historial, filtroAccion, filtroUsuario, filtroCategoria]);
 
   // Paginación
   const indiceInicio = (paginaActual - 1) * registrosPorPagina;
@@ -134,6 +152,7 @@ export default function HistoryTable() {
       'asignar_encargado': '#0ea5e9', // celeste info
 
       // Materiales
+      'crear_material': '#16a34a',
       'asignar_material': '#3b82f6',
       'editar_material': '#f59e0b',
       'transferir_material': '#8b5cf6',
@@ -142,14 +161,13 @@ export default function HistoryTable() {
 
       // Usuarios
       'crear_usuario': '#16a34a',
-      'actualizar_usuario': '#2563eb',
+      'actualizar_usuario': '#f59e0b',
       'eliminar_usuario': '#dc2626',
     };
     return colores[accion] || '#6b7280';
   };
 
-  // Función para formatear el texto de la acción
-  // Ajusta aquí los textos visibles por acción
+  // Función para formatear el texto de la acción. Mejora el como se ve en el historial
   const formatearAccion = (accion) => {
     const acciones = {
       // Salas
@@ -161,11 +179,12 @@ export default function HistoryTable() {
       'asignar_encargado': 'Asignar Encargado',
 
       // Materiales
+      'crear_material': 'Crear Material',
       'asignar_material': 'Asignar Material',
       'editar_material': 'Editar Material',
-      'transferir_material': 'Transferir Material',
-      'dar_baja': 'Dar de Baja',
+      'transferir_material': 'Transferir Material',   
       'eliminar_material': 'Eliminar Material',
+      'dar_baja': 'Dar de Baja',
 
       // Usuarios
       'crear_usuario': 'Crear Usuario',
@@ -175,11 +194,35 @@ export default function HistoryTable() {
     return acciones[accion] || accion;
   };
 
+  // Opciones de acciones para el select, ordenadas alfabéticamente por etiqueta
+  const accionesOptions = useMemo(() => {
+    const items = [
+      { value: 'crear_sala', label: 'Crear Sala' },
+      { value: 'renombrar_sala', label: 'Renombrar Sala' },
+      { value: 'eliminar_sala', label: 'Eliminar Sala' },
+
+      { value: 'asignar_encargado', label: 'Asignar Encargado' },
+
+      { value: 'crear_material', label: 'Crear Material' },
+      { value: 'asignar_material', label: 'Asignar Material' },
+      { value: 'editar_material', label: 'Editar Material' },
+      { value: 'transferir_material', label: 'Transferir Material' },
+      { value: 'dar_baja', label: 'Dar de Baja' },
+      { value: 'eliminar_material', label: 'Eliminar Material' },
+
+      { value: 'crear_usuario', label: 'Crear Usuario' },
+      { value: 'actualizar_usuario', label: 'Actualizar Usuario' },
+      { value: 'eliminar_usuario', label: 'Eliminar Usuario' }
+    ];
+
+    return items.sort((a, b) => a.label.localeCompare(b.label, 'es', { numeric: true }));
+  }, []);
+
   if (cargando) {
     return (
       <div className="history-table-card">
         <div className="history-table-header">
-          <h3>Historial de Acciones</h3>
+          <h2>Historial de Acciones</h2>
         </div>
         <div className="loading">Cargando historial...</div>
       </div>
@@ -188,15 +231,15 @@ export default function HistoryTable() {
 
   return (
     <div className="history-table-card">
-      {/* Header con botones de exportación */}
       <div className="history-table-header">
         <h3>Historial de Acciones</h3>
         <div className="header-actions">
           <button 
-            className="btn btn-secondary"
+            className="btnExcel btn-excel"
             onClick={exportarAExcel}
             title="Exportar a Excel"
           >
+            <PiMicrosoftExcelLogoFill size={19} style={{ marginRight: "4px" }} />
             Exportar Excel
           </button>
           <button 
@@ -208,9 +251,27 @@ export default function HistoryTable() {
           </button>
         </div>
       </div>
+      <p style={{ margin: '6px 0 14px', fontSize: 13, color: '#555' }}>
+        Se muestra un registro cronológico de las acciones realizadas sobre salas, materiales y usuarios. Puedes filtrar por tipo de acción, usuario y categoría, además de exportar el listado completo a Excel para respaldo.
+      </p>
 
       {/* Filtros */}
       <div className="filters-container">
+        <div className="filter-group">
+          <label>Filtrar por tipo:</label>
+          <select
+            value={filtroCategoria}
+            onChange={(e) => {
+              setFiltroCategoria(e.target.value);
+              setPaginaActual(1);
+            }}
+          >
+            <option value="">Todos</option>
+            <option value="sala">Sala</option>
+            <option value="material">Material</option>
+            <option value="usuario">Usuario</option>
+          </select>
+        </div>
         <div className="filter-group">
           <label>Filtrar por acción:</label>
           <select
@@ -221,25 +282,9 @@ export default function HistoryTable() {
             }}
           >
             <option value="">Todas las acciones</option>
-            {/* Salas */}
-            <option value="crear_sala">Crear Sala</option>
-            <option value="renombrar_sala">Renombrar Sala</option>
-            <option value="eliminar_sala">Eliminar Sala</option>
-
-            {/* Encargados */}
-            <option value="asignar_encargado">Asignar Encargado</option>
-
-            {/* Materiales */}
-            <option value="asignar_material">Asignar Material</option>
-            <option value="editar_material">Editar Material</option>
-            <option value="transferir_material">Transferir Material</option>
-            <option value="dar_baja">Dar de Baja</option>
-            <option value="eliminar_material">Eliminar Material</option>
-
-            {/* Usuarios */}
-            <option value="crear_usuario">Crear Usuario</option>
-            <option value="actualizar_usuario">Actualizar Usuario</option>
-            <option value="eliminar_usuario">Eliminar Usuario</option>
+            {accionesOptions.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
           </select>
         </div>
 

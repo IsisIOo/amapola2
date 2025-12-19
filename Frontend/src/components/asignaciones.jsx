@@ -13,6 +13,11 @@ export default function Asignaciones() {
   const [modalRenombrarVisible, setModalRenombrarVisible] = useState(false);
   const [renombrarForm, setRenombrarForm] = useState({ actual: "", nuevo: "" });
   const [toasts, setToasts] = useState([]);
+  // Filtro por nombre de sala
+  const [filtroSala, setFiltroSala] = useState('');
+  // Paginación
+  const [paginaActual, setPaginaActual] = useState(1);
+  const elementosPorPagina = 15;
 
   const removeToast = (id) => {
     setToasts(prev => prev.filter(t => t.id !== id));
@@ -76,8 +81,8 @@ export default function Asignaciones() {
       }
     });
 
-    // Convertir a array y ordenar alfabéticamente (español, case-insensitive)
-    const merged = Array.from(mergedMap.values()).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
+    // Convertir a array y ordenar alfabéticamente con orden natural (números en orden lógico)
+    const merged = Array.from(mergedMap.values()).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base', numeric: true }));
     return merged;
   };
 
@@ -126,6 +131,21 @@ export default function Asignaciones() {
       cancelled = true;
     };
   }, []);
+
+  // Lista filtrada por nombre de sala
+  const filtrados = React.useMemo(() => {
+    const term = filtroSala.trim().toLowerCase();
+    if (!term) return encargados;
+    return encargados.filter(e => (e.nombre || '').toLowerCase().includes(term));
+  }, [encargados, filtroSala]);
+
+  // Reset página cuando cambia filtro o lista
+  useEffect(() => { setPaginaActual(1); }, [filtroSala, encargados]);
+
+  // Calcular página actual
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / elementosPorPagina));
+  const inicio = (paginaActual - 1) * elementosPorPagina;
+  const visibles = filtrados.slice(inicio, inicio + elementosPorPagina);
 
   const handleChange = async (nombre, nuevoId) => {
     setSavingMap(prev => ({ ...prev, [nombre]: true }));
@@ -314,9 +334,14 @@ export default function Asignaciones() {
       setEncargadosRaw(newRaw);
       setSalas(newSalas);
       setEncargados(buildMerged(newSalas, newRaw));
-      showToast('success', 'Sala creada');
-      // Historial: crear sala
-      registrarEnHistorial('crear_sala', { sala: nuevaSalaNombre, detalles: responsableIdNum != null ? `Responsable: ${responsableIdNum}` : undefined });
+      showToast('success', `Se ha creado la sala "${nuevaSalaNombre}"`);
+      // Historial: crear sala (guardar nombre del responsable si está disponible)
+      let detallesHist = undefined;
+      if (responsableIdNum != null) {
+        const u = (usuarios || []).find(u => Number(u.id) === Number(responsableIdNum));
+        detallesHist = u ? `Responsable: ${u.nombre} (id ${u.id})` : `Responsable: ${responsableIdNum}`;
+      }
+      registrarEnHistorial('crear_sala', { sala: nuevaSalaNombre, detalles: detallesHist });
       try { window.dispatchEvent(new Event('historial:changed')); } catch(_) { }
     } catch (e) {
       showToast('error', e.message || 'Error al crear sala');
@@ -326,19 +351,41 @@ export default function Asignaciones() {
   return (
     <div className="asignaciones-page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Asignaciones</h2>
+        <div style={{ display:'flex', alignItems:'baseline', gap:12 }}>
+          <h2 style={{ margin: 0 }}>Asignaciones</h2>
+          <div style={{ fontSize:14, color:'#555' }}>Total salas: <strong>{encargados.length}</strong></div>
+        </div>
         <button className="btn-nueva-sala" onClick={() => setModalCrearSalaVisible(true)} title="Crear nueva sala">+ Nueva sala</button>
       </div>
       <p className="muted">Gestiona qué usuario está encargado de cada sala. Asignar un usuario le otorgará permisos de edición sobre esa sala.</p>
+
+      {/* Barra de búsqueda de salas */}
+      <div style={{ display:'flex', alignItems:'center', gap:12, flexWrap:'wrap', margin:'10px 0 14px' }}>
+        <label style={{ fontWeight:600, fontSize:13 }}>Buscar sala:</label>
+        <input
+          className="sala-search-input"
+          value={filtroSala}
+          onChange={e => setFiltroSala(e.target.value)}
+          placeholder="Escribe para buscar..."
+        />
+        {filtroSala && (
+          <button
+            type="button"
+            onClick={() => setFiltroSala('')}
+            style={{ background:'#eaeef3', border:'none', padding:'6px 10px', borderRadius:6, cursor:'pointer', fontSize:12, fontWeight:600 }}
+            title="Limpiar filtro"
+          >Limpiar</button>
+        )}
+      </div>
 
       {loading ? (
         <div>Cargando...</div>
       ) : (
         <div className="asignaciones-list">
-          {encargados.length === 0 ? (
-            <div>No hay asignaciones registradas.</div>
+          {filtrados.length === 0 ? (
+            <div>No hay salas que coincidan con el filtro.</div>
           ) : (
-            encargados.map(e => (
+            visibles.map(e => (
               <div key={e.id} className="asignacion-row">
                 <div className="asignacion-sala">{e.nombre}</div>
                 <div className="asignacion-select">
@@ -359,6 +406,22 @@ export default function Asignaciones() {
               </div>
             ))
           )}
+        </div>
+      )}
+      {/* Paginación */}
+      {!loading && filtrados.length > 0 && (
+        <div style={{ display:'flex', justifyContent:'center', alignItems:'center', gap:12, margin:'16px 0' }}>
+          <button
+            className="btn btn-ghost"
+            disabled={paginaActual === 1}
+            onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
+          >← Anterior</button>
+          <span style={{ fontSize:13 }}>Página {paginaActual} de {totalPaginas}</span>
+          <button
+            className="btn btn-ghost"
+            disabled={paginaActual >= totalPaginas}
+            onClick={() => setPaginaActual(p => p + 1)}
+          >Siguiente →</button>
         </div>
       )}
       {modalCrearSalaVisible && (

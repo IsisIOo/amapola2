@@ -1,0 +1,51 @@
+databases:
+  - name: amapola-db
+    plan: starter
+    region: oregon
+
+services:
+  - type: web
+    name: amapola-backend
+    env: python
+    plan: starter
+    region: oregon
+    autoDeploy: true
+    buildCommand: pip install -r Backend/requirements.txt
+    startCommand: cd Backend && gunicorn -w 3 -b 0.0.0.0:$PORT Backend:app
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: amapola-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: amapola-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: amapola-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: amapola-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: amapola-db
+          property: password
+      - key: PYTHONUNBUFFERED
+        value: "1"
+
+  - type: web
+    env: static
+    name: amapola-frontend
+    plan: starter
+    autoDeploy: true
+    buildCommand: cd Frontend && npm ci && npm run build
+    staticPublishPath: Frontend/dist
+    envVars:
+      - key: VITE_API_HOST
+        fromService:
+          name: amapola-backend
+          type: web
+          property: host

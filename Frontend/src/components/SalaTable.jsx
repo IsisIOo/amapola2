@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { IoClose } from "react-icons/io5";
 import "./SalaTable.css";
 
 export default function SalaTable({ 
@@ -15,6 +16,7 @@ export default function SalaTable({
   const [modalEditVisible, setModalEditVisible] = useState(false);
   const [modalCrearSalaVisible, setModalCrearSalaVisible] = useState(false);
   const [modalAsignarMaterialVisible, setModalAsignarMaterialVisible] = useState(false);
+  const [modalBajaVisible, setModalBajaVisible] = useState(false);
   const [filaSeleccionada, setFilaSeleccionada] = useState(null);
   const [motivoCambio, setMotivoCambio] = useState("");
   const [salasDisponibles, setSalasDisponibles] = useState([]);
@@ -63,6 +65,7 @@ export default function SalaTable({
   const [filtroSala, setFiltroSala] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("");
   const [filtroResponsable, setFiltroResponsable] = useState("");
+  const [filtroNombre, setFiltroNombre] = useState("");
 
   // Obtener usuario desde sessionStorage
   const [usuarioActual, setUsuarioActual] = useState(null);
@@ -147,12 +150,19 @@ export default function SalaTable({
   };
 
   const resolverNombreUsuario = (row) => {
-    const idUsuario = row?.responsable_actualizacion;
-
-    if (idUsuario != null && usuarioMap[idUsuario]) {
-      return usuarioMap[idUsuario];
+    const val = row?.responsable_actualizacion ?? row?.RESPONSABLE_DE_ACTUALIZACIÓN ?? row?.['RESPONSABLE DE ACTUALIZACIÓN'];
+    if (val == null || val === '') return "-";
+    // Si es numérico o string numérico, mapear por id
+    const maybeId = typeof val === 'number' ? val : (typeof val === 'string' && /^\d+$/.test(val) ? Number(val) : null);
+    if (maybeId != null) {
+      if (usuarioMap && usuarioMap[maybeId]) return usuarioMap[maybeId];
+      const u = usuarios.find(x => Number(x.id) === Number(maybeId));
+      if (u) return u.nombre || String(maybeId);
+      return String(maybeId);
     }
-    return getVal(row, ["nombre", "NOMBRE"]) || "Sin nombre";
+    // Si es un string no numérico, asumir que ya es un nombre almacenado
+    if (typeof val === 'string') return val;
+    return "-";
   };
 
   // Obtener el nombre visible del responsable para una fila, priorizando encargados.json
@@ -246,6 +256,14 @@ export default function SalaTable({
   const datosFiltrados = useMemo(() => {
     let filtrados = rows.filter(r => fmt(r.estado).toLowerCase() !== "crear sala");
 
+    if (filtroNombre) {
+      const fn = filtroNombre.toLowerCase();
+      filtrados = filtrados.filter(r =>
+        (r.material || "").toLowerCase().includes(fn) ||
+        (r.descripcion || "").toLowerCase().includes(fn)
+      );
+    }
+
     if (filtroSala) {
       filtrados = filtrados.filter(r => 
         r.sala?.toLowerCase().includes(filtroSala.toLowerCase())
@@ -272,7 +290,7 @@ export default function SalaTable({
     });
 
     return filtrados;
-  }, [rows, filtroSala, filtroEstado, filtroResponsable]);
+  }, [rows, filtroSala, filtroEstado, filtroResponsable, filtroNombre]);
 
   // Paginación
   const indiceInicio = (paginaActual - 1) * materialesPorPagina;
@@ -560,10 +578,14 @@ export default function SalaTable({
   const handleEliminarMaterialSala = async (row) => {
     const fila = row?.raw || row;
     if (!fila) return alert("Fila inválida");
-    if (!confirm("¿Seguro desea eliminar este material (cantidad -> 0)?")) return;
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_material/${fila.id}`, { method: "DELETE" });
+      const user = JSON.parse(sessionStorage.getItem("user")) || {};
+      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_material/${fila.id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usuario_id: user?.id || null })
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return alert(data?.error || "No se pudo eliminar");
 
@@ -580,6 +602,7 @@ export default function SalaTable({
       }
       
       setModalVisible(false);
+      setModalBajaVisible(false);
     } catch (err) {
       console.error("Error eliminando material en sala:", err);
       alert("Error eliminando");
@@ -668,7 +691,7 @@ export default function SalaTable({
         onSalaActualizada();
       }
 
-      alert("Sala creada exitosamente");
+      alert(`Se ha creado la sala "${crearForm.sala}"`);
 
     } catch (err) {
       console.error("Error al crear sala:", err);
@@ -916,7 +939,7 @@ export default function SalaTable({
     <div className="salas-table-card">
       {/* Header con botón para crear sala (solo en vista de todas las salas) */}
       <div className="salas-table-header">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <h3 style={{ padding: "14px", margin: 0 }}>{tituloSala}</h3>
             {!esTodasLasSalas && (
@@ -925,12 +948,21 @@ export default function SalaTable({
               </div>
             )}
           </div>
+          <div style={{ padding: '0 14px 10px' }}>
+            <input
+              className="inventario-search-input"
+              placeholder="Buscar material..."
+              value={filtroNombre}
+              onChange={(e) => { setFiltroNombre(e.target.value); setPaginaActual(1); }}
+              style={{ width: '280px' }}
+            />
+          </div>
         </div>
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           {/* Botón de Asignar Material - solo visible si el usuario es responsable de alguna sala */}
           {!esTodasLasSalas && (usuarioEsResponsableDeAlgunaSala || usuarioActual?.perfil === "dirección") && (
             <button
-              className="btn btn-secondary"
+              className="btn-assign"
               onClick={() => {
                 // En vista de sala individual, usar la primera fila
                 abrirModalAsignarMaterial(rows[0].raw);
@@ -1123,7 +1155,14 @@ export default function SalaTable({
       {/* Modal de detalles */}
       {modalVisible && filaSeleccionada && (
         <div className="modal-backdrop" onClick={() => setModalVisible(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalVisible(false)}
+            >
+              <IoClose size={22} />
+            </button>
             <h3>Detalles del material</h3>
             <div className="details-grid">
               {/* Grupo 1: información principal */}
@@ -1174,17 +1213,25 @@ export default function SalaTable({
             <div className="details-actions">
               {/* Botón Editar - solo visible si el usuario es responsable de esta sala */}
               {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && (
-                <button className="btn btn-primary" onClick={() => onEditClick(filaSeleccionada)}>Editar</button>
+                <button className="btn2 btn-primary-editar" onClick={() => onEditClick(filaSeleccionada)}>Editar</button>
               )}
               
               {/* Botón Transferir - solo visible si el usuario es responsable de esta sala */}
               {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && (
-                <button className="btn btn-ghost" onClick={() => { setModalVisible(false); onTransferClick(filaSeleccionada); }}>Transferir</button>
+                <button className="btn4 .btn-primary-transferir" onClick={() => { setModalVisible(false); onTransferClick(filaSeleccionada); }}>Transferir</button>
               )}
               
               {/* Botón Dar de Baja - solo visible si el usuario es responsable de esta sala y el estado no es "Dado de baja" */}
               {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && filaSeleccionada.estado !== "Dado de baja" && (
-                <button className="btn btn-danger" onClick={() => onDelete ? onDelete(filaSeleccionada) : handleEliminarMaterialSala(filaSeleccionada)} disabled={filaSeleccionada.estado == "Dado de baja"}>
+                <button
+                  className="btn3 btn-danger"
+                  onClick={() => {
+                    setFilaSeleccionada(filaSeleccionada);
+                    setModalVisible(false);
+                    setModalBajaVisible(true);
+                  }}
+                  disabled={filaSeleccionada.estado == "Dado de baja"}
+                >
                   Dar de baja
                 </button>
               )}
@@ -1202,7 +1249,7 @@ export default function SalaTable({
                 </button>
               )}
               
-              <button className="btn" onClick={() => setModalVisible(false)}>Cerrar</button>
+              {/* Botón de cierre reemplazado por la X en la esquina superior derecha */}
             </div>
           </div>
         </div>
@@ -1211,7 +1258,15 @@ export default function SalaTable({
       {/* Modal de transferencia */}
       {modalTransferVisible && filaSeleccionada && (
         <div className="modal-backdrop" onClick={() => setModalTransferVisible(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalTransferVisible(false)}
+              style={{ position: "absolute", top: 8, right: 8, background: "transparent", border: "none", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
+            >
+              &times;
+            </button>
             <h3>Transferir material</h3>
             <div className="field" style={{ marginBottom: 14 }}>
               <label>Motivo de cambio</label>
@@ -1252,7 +1307,14 @@ export default function SalaTable({
       {/* Modal de edición de material - AHORA INCLUYE CAMPOS DINÁMICOS */}
       {modalEditVisible && editForm && (
         <div className="modal-backdrop" onClick={() => setModalEditVisible(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalEditVisible(false)}
+            >
+              <IoClose size={22} />
+            </button>
             <h3>Editar material</h3>
 
             <div className="field">
@@ -1350,9 +1412,8 @@ export default function SalaTable({
               </div>
             ))}
 
-            <div className="modal-actions" >
-              <button className="btn btn-ghost" onClick={() => setModalEditVisible(false)}>Cancelar</button>
-              <button className="btn btn-primary" onClick={handleEditSubmit}>Guardar</button>
+            <div className="modal-actions" style={{display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "20px"}}>
+              <button className="btn btn-primary" style={{ background:'#2563eb' }} onClick={handleEditSubmit}>Guardar</button>
             </div>
           </div>
         </div>
@@ -1361,7 +1422,15 @@ export default function SalaTable({
       {/* Modal para crear nueva sala */}
       {modalCrearSalaVisible && (
         <div className="modal-backdrop" onClick={() => setModalCrearSalaVisible(false)}>
-          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalCrearSalaVisible(false)}
+              style={{ position: "absolute", top: 8, right: 8, background: "transparent", border: "none", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
+            >
+              &times;
+            </button>
             <h3>Crear Nueva Sala</h3>
             
             <div className="form-grid">
@@ -1406,7 +1475,15 @@ export default function SalaTable({
       {/* Modal para asignar material a sala existente - AHORA INCLUYE CAMPOS DINÁMICOS */}
       {modalAsignarMaterialVisible && filaSeleccionada && (
         <div className="modal-backdrop" onClick={() => setModalAsignarMaterialVisible(false)}>
-          <div className="modal-content large-modal" onClick={e => e.stopPropagation()}>
+          <div className="modal-content large-modal" onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalAsignarMaterialVisible(false)}
+              style={{ position: "absolute", top: 8, right: 8, background: "transparent", border: "none", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
+            >
+              &times;
+            </button>
             <h3>Asignar Material a Sala</h3>
             <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
               <div><strong>Sala:</strong> {getVal(filaSeleccionada, ["sala", "SALA"])}</div>
@@ -1536,10 +1613,59 @@ export default function SalaTable({
         </div>
       )}
 
+      {/* Modal de confirmación de baja */}
+      {modalBajaVisible && filaSeleccionada && (
+        <div className="modal-backdrop" onClick={() => setModalBajaVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position: 'relative', maxWidth: 480 }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalBajaVisible(false)}
+            >
+              <IoClose size={22} />
+            </button>
+            <h3 style={{ marginTop: 0 }}>Dar de baja material</h3>
+            <div style={{ background:'#fff3cd', border:'1px solid #ffe0a3', padding:'12px 14px', borderRadius:6, color:'#664d03', fontSize:14, lineHeight:1.5 }}>
+              <strong>Advertencia:</strong> Esta acción registrará la baja del material y podría establecer su cantidad a 0 según la lógica del sistema. No se puede deshacer y quedará registrada en el historial.
+            </div>
+            <div style={{ marginTop:16, fontSize:13, color:'#555' }}>
+              <div><strong>Material:</strong> {resolveNombreMaterial(filaSeleccionada)}</div>
+              <div><strong>Sala:</strong> {getVal(filaSeleccionada, ["sala", "SALA"])}</div>
+              <div><strong>Cantidad actual:</strong> {fmt(getVal(filaSeleccionada, ["cantidad", "CANTIDAD"]))}</div>
+              <div><strong>Estado:</strong> {fmt(getVal(filaSeleccionada, ["estado", "ESTADO"]))}</div>
+            </div>
+            <div className="modal-actions" style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:22 }}>
+              <button className="btn btn-ghost" onClick={() => setModalBajaVisible(false)}>Cancelar</button>
+              <button
+                className="btn btn-danger"
+                onClick={() => {
+                  if (onDelete) {
+                    onDelete(filaSeleccionada);
+                    setModalBajaVisible(false);
+                  } else {
+                    handleEliminarMaterialSala(filaSeleccionada);
+                  }
+                }}
+              >
+                Confirmar Baja
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal de préstamo externo */}
       {modalPrestamoVisible && filaSeleccionada && (
         <div className="modal-backdrop" onClick={() => setModalPrestamoVisible(false)}>
-          <div className="modal-content large-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-content large-modal" onClick={(e) => e.stopPropagation()} style={{ position: "relative" }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalPrestamoVisible(false)}
+              style={{ position: "absolute", top: 8, right: 8, background: "transparent", border: "none", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
+            >
+              &times;
+            </button>
             <h3>Préstamo Externo</h3>
             <p style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
               Estás prestando: <strong>{resolveNombreMaterial(filaSeleccionada)}</strong>

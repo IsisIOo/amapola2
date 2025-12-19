@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
+import { IoClose } from "react-icons/io5";
 import CrearMaterialModal from "./CrearMaterialModal";
+import "./MaterialesTable.css";
 
 function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado }) {
   const getVal = (obj, keys) => {
@@ -18,22 +20,31 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
 
   const [filtroNombre, setFiltroNombre] = useState("");
 
+  // Normalizar texto para comparar (quita acentos, trim y lowercase)
+  const normalize = (s) => {
+    if (!s && s !== 0) return "";
+    try {
+      return String(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+    } catch (e) {
+      return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    }
+  };
+
   // Agrupar por nombre visible
   // Queremos mostrar TODOS los materiales del catálogo incluso si no existen en el inventario
   const groups = useMemo(() => {
     const map = new Map();
 
-    // Primero, agregar todos los del catálogo con items vacíos
     (catalogo || []).forEach((mat) => {
       const nombre = mat.nombre_especies || mat.nombre || "Sin descripción";
-      const key = String(nombre).trim().toLowerCase();
+      const key = normalize(nombre);
       if (!map.has(key)) map.set(key, { nombre, items: [] });
     });
 
     // Luego, añadir los del inventario (pueden corresponder a un material del catálogo o ser libres)
     materiales.forEach((item) => {
       const nombre = resolveNombre(item);
-      const key = String(nombre).trim().toLowerCase();
+      const key = normalize(nombre);
       if (!map.has(key)) map.set(key, { nombre, items: [] });
       map.get(key).items.push(item);
     });
@@ -52,6 +63,17 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     return arrayGrupos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   }, [materiales, catalogo, filtroNombre]);
 
+  // Mapa rápido del catálogo por nombre normalizado -> entrada de catálogo
+  const catalogMapByName = useMemo(() => {
+    const m = {};
+    (catalogo || []).forEach(mat => {
+      const nombre = (mat.nombre_especies || mat.nombre || '');
+      const key = normalize(nombre);
+      if (key) m[key] = mat;
+    });
+    return m;
+  }, [catalogo]);
+
   // Paginación de grupos
   const [paginaActual, setPaginaActual] = useState(1);
   const materialesPorPagina = 15;
@@ -69,6 +91,88 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     else next.add(name);
     setOpen(next);
   };
+
+  // Estados para modal de edición de nombre
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [groupEditing, setGroupEditing] = useState(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editMaterialId, setEditMaterialId] = useState(null);
+
+  const openEditModal = (group) => {
+    const oldName = group?.nombre || '';
+    const key = normalize(oldName);
+    const mat = catalogMapByName[key];
+    if (!mat || !mat.id) {
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'error', message: 'No se puede editar este material' } })); } catch(_) {}
+      return;
+    }
+    setGroupEditing(group);
+    setEditNombre(oldName);
+    setEditMaterialId(mat.id);
+    setEditError('');
+    setEditModalVisible(true);
+  };
+
+  const confirmEditMaterial = async () => {
+    const originalName = groupEditing?.nombre || '';
+    const nuevoTrim = (editNombre || '').trim();
+    if (!nuevoTrim) {
+      setEditError('El nombre es requerido');
+      return;
+    }
+    if (normalize(nuevoTrim) === normalize(originalName)) {
+      // Sin cambios
+      setEditModalVisible(false);
+      return;
+    }
+    if (catalogMapByName[normalize(nuevoTrim)]) {
+      setEditError('Ya existe un material con ese nombre');
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'warning', message: 'Nombre duplicado' } })); } catch(_) {}
+      return;
+    }
+    setEditSaving(true);
+    try {
+      const res = await fetch(`http://127.0.0.1:5000/materiales/${editMaterialId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre_especies: nuevoTrim })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Error al editar material');
+      try { window.dispatchEvent(new Event('materiales:changed')); } catch(_){ }
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: 'Material editado correctamente' } })); } catch(_) {}
+      // Historial
+      try {
+        const user = JSON.parse(sessionStorage.getItem('user') || '{}');
+        await fetch('http://127.0.0.1:5000/historial/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accion: 'editar_material',
+            usuario_id: user?.id || null,
+            usuario_nombre: user?.nombre || null,
+            sala: '',
+            material_id: body?.id || editMaterialId,
+            material_nombre: body?.nombre_especies || nuevoTrim,
+            detalles: `Renombrado de '${originalName}' a '${nuevoTrim}'`
+          })
+        });
+      } catch (e) { /* ignore */ }
+      onMaterialActualizado && onMaterialActualizado();
+      setEditModalVisible(false);
+      setGroupEditing(null);
+      setEditMaterialId(null);
+    } catch (e) {
+      setEditError(e.message || String(e));
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'error', message: e.message || 'Error al editar material' } })); } catch(_) {}
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  // (Legacy) Eliminación directa reemplazada por modal - función original removida
 
   // Crear material
   const [showCrear, setShowCrear] = useState(false);
@@ -96,9 +200,30 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
         throw new Error(body.error || "Error creando material");
       }
 
+      // Leer respuesta creada
+      const created = await res.json().catch(() => ({}));
+
       // Éxito: limpiar y notificar al padre para recargar datos
       setNuevoNombre("");
       setShowCrear(false);
+      try { window.dispatchEvent(new Event('materiales:changed')); } catch(_) {}
+      // Registrar en historial
+      try {
+        const user = JSON.parse(sessionStorage.getItem('user') || '{}');
+        await fetch('http://127.0.0.1:5000/historial/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accion: 'crear_material',
+            usuario_id: user?.id || null,
+            usuario_nombre: user?.nombre || null,
+            sala: '',
+            material_id: created?.id || null,
+            material_nombre: nombre,
+            detalles: `Creado en catálogo`
+          })
+        });
+      } catch (e) { /* ignore */ }
       onMaterialActualizado && onMaterialActualizado();
     } catch (e) {
       setErrorCrear(e.message || String(e));
@@ -107,44 +232,139 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
   };
 
-  if (!materiales || materiales.length === 0) {
-    return <p>No hay materiales registrados</p>;
-  }
+  // Modal de eliminación
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [groupToDelete, setGroupToDelete] = useState(null);
+  const [materialIdToDelete, setMaterialIdToDelete] = useState(null);
+
+  // Derivar ID real del material de catálogo para eliminar
+  const deriveCatalogMaterialId = (group) => {
+    if (!group) return null;
+    const nombreKey = normalize(group.nombre || "");
+    const direct = catalogMapByName[nombreKey];
+    if (direct && direct.id) return direct.id;
+    // buscar en items
+    for (const it of group.items || []) {
+      const nombreItem = getVal(it, ["nombre_especies", "NOMBRE ESPECIES"]) || resolveNombre(it);
+      const candidate = catalogMapByName[normalize(nombreItem)];
+      if (candidate && candidate.id) return candidate.id;
+    }
+    return null;
+  };
+
+  // Eliminar material usando materialIdToDelete
+  const handleEliminarMaterial = async () => {
+    if (!groupToDelete) return;
+    const oldName = groupToDelete.nombre || "";
+    const matId = materialIdToDelete ?? deriveCatalogMaterialId(groupToDelete);
+    if (!matId) {
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'error', message: 'ID no encontrado. No se puede eliminar.' } })); } catch(_) {}
+      return;
+    }
+
+    try {
+      const res = await fetch(`http://127.0.0.1:5000/materiales/${matId}`, { method: 'DELETE' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Error al eliminar material');
+      const count = body?.registros_salas_eliminados ?? 0;
+      try { window.dispatchEvent(new Event('materiales:changed')); } catch(_){ }
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: `Material eliminado (registros en salas borrados: ${count})` } })); } catch(_) {}
+      // Registrar en historial
+      try {
+        const user = JSON.parse(sessionStorage.getItem('user') || '{}');
+        await fetch('http://127.0.0.1:5000/historial/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accion: 'eliminar_material',
+            usuario_id: user?.id || null,
+            usuario_nombre: user?.nombre || null,
+            sala: '',
+            material_id: matId,
+            material_nombre: oldName,
+            detalles: 'Eliminado del catálogo'
+          })
+        });
+      } catch (e) { /* ignore */ }
+      onMaterialActualizado && onMaterialActualizado();
+    } catch (e) {
+      try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'error', message: e.message || 'Error al eliminar material' } })); } catch(_) {}
+    } finally {
+      setDeleteModalVisible(false);
+      setGroupToDelete(null);
+      setMaterialIdToDelete(null);
+    }
+  };
+
+  // Renderizar aun cuando no hay materiales en inventario para permitir crear nuevos
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h3>Materiales por especie</h3>
+        <h2>Materiales por especie</h2>
         <div>
-          <button className="btn btn-primary" onClick={() => setShowCrear(true)}>{'+ Crear material'}</button>
+          <button className="crear-material-btn" onClick={() => setShowCrear(true)}>+ Crear material</button>
         </div>
       </div>
+      <p className="muted" style={{ margin:'6px 0 12px', fontSize:13, color:'#555', lineHeight:1.4 }}>Gestiona un listado de todos los materiales que han sido ingresados en el sistema y en qué salas se encuentra presente.</p>
+
       {showCrear && (
         <CrearMaterialModal onClose={() => setShowCrear(false)} onCreated={() => { setShowCrear(false); onMaterialActualizado && onMaterialActualizado(); }} />
       )}
   <br />
 
-      <div className="field" style={{ margin: "10px 0", maxWidth: "400px" }}>
-        <label>Buscar material por nombre</label>
+      {/* Barra de búsqueda horizontal pegada a la descripción */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        margin: '6px 0 10px',
+        flexWrap: 'wrap'
+      }}>
+        <label style={{ fontWeight: 600, fontSize: 13 }}>Buscar material:</label>
         <input
-          type="text"
-          placeholder="Escribe para buscar..."
+          className="search-input"
           value={filtroNombre}
           onChange={(e) => setFiltroNombre(e.target.value)}
-          style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '4px' }}
+          placeholder="Escribe para buscar..."
+          style={{
+            flex: '0 1 280px',
+            padding: '6px 10px',
+            border: '1px solid #ccc',
+            borderRadius: 6,
+            fontSize: 13
+          }}
         />
+        {filtroNombre && (
+          <button
+            type="button"
+            onClick={() => setFiltroNombre("")}
+            style={{
+              background: '#eaeef3',
+              border: 'none',
+              padding: '6px 10px',
+              borderRadius: 6,
+              cursor: 'pointer',
+              fontSize: 12,
+              fontWeight: 600
+            }}
+            title="Limpiar filtro"
+          >
+            Limpiar
+          </button>
+        )}
       </div>
 
       <table
         border="1"
-        cellPadding="5"
+        cellPadding="0"
         style={{ width: "100%", borderCollapse: "collapse" }}
       >
         <thead>
           <tr style={{ background: "#f7f7f9" }}>
-            <th style={{ textAlign: "left" }}>Material</th>
-            <th style={{ textAlign: "left", width: 120 }}>Presencia</th>
-            <th style={{ width: 140 }}>Acciones</th>
+            <th style={{ textAlign: "left", padding: '4px 6px', lineHeight: '1.2', fontSize: 13 }}>Material</th>
+            <th style={{ textAlign: "right", width: 120, padding: '4px 6px', lineHeight: '1.2', fontSize: 13 }}>Presencia</th>
+            <th style={{ width: 140, padding: '4px 6px', lineHeight: '1.2', fontSize: 13 }}>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -153,22 +373,67 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
             return (
               <React.Fragment key={groupId}>
                 <tr style={{ background: "#fff", fontWeight: 600 }}>
-                  <td>{g.nombre}</td>
-                  <td style={{ textAlign: "right" }}>{g.items.length}</td>
-                  <td style={{ textAlign: "center" }}>
-                    <button
-                      onClick={() => toggle(groupId)}
-                      style={{
-                        cursor: "pointer",
-                        border: "none",
-                        background: "#eaeef3",
-                        padding: "6px 10px",
-                        borderRadius: 6,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {open.has(groupId) ? "Ocultar" : "Ver detalles"}
-                    </button>
+                  <td style={{ padding:'4px 6px', lineHeight:'1.2', fontSize:13 }}>{g.nombre}</td>
+                  <td style={{ textAlign: "right", padding:'4px 6px', lineHeight:'1.2', fontSize:13 }}>{g.items.length}</td>
+                  <td style={{ textAlign: "center", padding:'4px 6px', lineHeight:'1.2' }}>
+                    {/* Edit / Delete cuando el material pertenece al catálogo */}
+                    <div style={{ display: 'inline-flex', gap: 8 }}>
+                      {(() => {
+                        const rawName = g.nombre || '';
+                        const nombreKey = normalize(rawName);
+                        // Coincidencia directa por nombre en el catálogo
+                        let belongsToCatalog = !!catalogMapByName[nombreKey];
+                        // Coincidencia por cualquier ítem (nombre_especies real)
+                        if (!belongsToCatalog) {
+                          for (const it of g.items) {
+                            const nombreItemReal = getVal(it, ["nombre_especies", "NOMBRE ESPECIES"]) || resolveNombre(it);
+                            if (catalogMapByName[normalize(nombreItemReal)]) { belongsToCatalog = true; break; }
+                          }
+                        }
+                        // Fallback adicional: si el grupo tiene ítems y el primer ítem posee nombre_especies mostramos botones
+                        if (!belongsToCatalog && g.items.length > 0) {
+                          const first = g.items[0];
+                          const firstNameSpecies = getVal(first, ["nombre_especies", "NOMBRE ESPECIES"]);
+                          if (firstNameSpecies) belongsToCatalog = true;
+                        }
+                        return belongsToCatalog;
+                      })() && (
+                        <>
+                          <button
+                            onClick={() => openEditModal(g)}
+                            title="Editar nombre"
+                            style={{ cursor: 'pointer', border: 'none', background: '#ffd54f', padding: '4px 8px', borderRadius: 6, fontWeight: 600, fontSize:12 }}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            onClick={() => { 
+                              setGroupToDelete(g); 
+                              setMaterialIdToDelete(deriveCatalogMaterialId(g)); 
+                              setDeleteModalVisible(true); 
+                            }}
+                            title="Eliminar material"
+                            style={{ cursor: 'pointer', border: 'none', background: '#ff6b6b', padding: '4px 8px', borderRadius: 6, fontWeight: 600, color: '#fff', fontSize:12 }}
+                          >
+                            Eliminar
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => toggle(groupId)}
+                        style={{
+                          cursor: "pointer",
+                          border: "none",
+                          background: "#eaeef3",
+                          padding: "4px 8px",
+                          borderRadius: 6,
+                          fontWeight: 600,
+                          fontSize:12
+                        }}
+                      >
+                        {open.has(groupId) ? "Ocultar" : "Ver detalles"}
+                      </button>
+                    </div>
                   </td>
                 </tr>
 
@@ -198,11 +463,9 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
                           >
                             <thead>
                               <tr style={{ background: "#f2f5f9" }}>
-                                <th style={{ textAlign: "left" }}>
-                                  Descripción
-                                </th>
-                                <th style={{ textAlign: "left" }}>Sala</th>
-                                <th style={{ textAlign: "left" }}>Cantidad</th>
+                                <th style={{ textAlign: "left", padding:'4px 6px', fontSize:12 }}>Descripción</th>
+                                <th style={{ textAlign: "left", padding:'4px 6px', fontSize:12 }}>Sala</th>
+                                <th style={{ textAlign: "left", padding:'4px 6px', fontSize:12 }}>Cantidad</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -216,9 +479,9 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
                                 const cantidad = getVal(it, ["cantidad", "CANTIDAD"]);
                                 return (
                                   <tr key={it.id ?? `${groupId}-${idx}`}>
-                                    <td>{fmt(descripcion)}</td>
-                                    <td>{fmt(sala)}</td>
-                                    <td>{fmt(cantidad)}</td>
+                                    <td style={{ padding:'4px 6px', fontSize:12, lineHeight:'1.25' }}>{fmt(descripcion)}</td>
+                                    <td style={{ padding:'4px 6px', fontSize:12, lineHeight:'1.25' }}>{fmt(sala)}</td>
+                                    <td style={{ padding:'4px 6px', fontSize:12, lineHeight:'1.25' }}>{fmt(cantidad)}</td>
                                   </tr>
                                 );
                               })}
@@ -256,6 +519,72 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
           Siguiente →
         </button>
       </div>
+
+      {/* Modal de confirmación de eliminación de material */}
+      {deleteModalVisible && groupToDelete && (
+        <div className="modal-backdrop" onClick={() => setDeleteModalVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position:'relative', maxWidth:480 }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setDeleteModalVisible(false)}
+            >
+              <IoClose size={22} />
+            </button>
+            <h3 style={{ marginTop:0 }}>Eliminar material</h3>
+            <div style={{ background:'#fff3cd', border:'1px solid #ffe08a', padding:'12px 14px', borderRadius:6, color:'#664d03', fontSize:14, lineHeight:1.5 }}>
+              <strong>Advertencia:</strong> Esta acción eliminará definitivamente el material del catálogo y no se puede deshacer. Se registrará en el historial. ID: {materialIdToDelete ?? 'no encontrado'}
+            </div>
+            <div style={{ marginTop:16, fontSize:13, color:'#555' }}>
+              <div><strong>Material:</strong> {groupToDelete?.nombre}</div>
+              <div><strong>Variantes / registros en salas:</strong> {groupToDelete?.items?.length}</div>
+            </div>
+            <div className="modal-actions" style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:22 }}>
+              <button className="btn btn-danger" onClick={handleEliminarMaterial}>Eliminar definitivamente</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de edición de nombre */}
+      {editModalVisible && groupEditing && (
+        <div className="modal-backdrop" onClick={() => setEditModalVisible(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ position:'relative', maxWidth:480 }}>
+            <button
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setEditModalVisible(false)}
+            >
+              <IoClose size={22} />
+            </button>
+            <h3 style={{ marginTop:0 }}>Editar nombre de material</h3>
+            <div style={{ marginTop:8, fontSize:13, color:'#555' }}>
+              <div><strong>Nombre actual:</strong> {groupEditing?.nombre}</div>
+              <div><strong>ID catálogo:</strong> {editMaterialId ?? 'desconocido'}</div>
+            </div>
+            <div style={{ marginTop:14 }}>
+              <label style={{ fontWeight:600, fontSize:12 }}>Nuevo nombre</label>
+              <input
+                value={editNombre}
+                onChange={e => setEditNombre(e.target.value)}
+                style={{ width:'100%', padding:'8px 10px', marginTop:6, border:'1px solid #ccc', borderRadius:6, fontSize:13 }}
+                placeholder="Escribe el nuevo nombre"
+                disabled={editSaving}
+              />
+            </div>
+            {editError && <div style={{ marginTop:10, color:'#b00020', fontSize:12 }}>{editError}</div>}
+            <div className="modal-actions" style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:22 }}>
+
+              <button
+                className="btn btn-primary"
+                onClick={confirmEditMaterial}
+                disabled={editSaving}
+                style={{ minWidth:140 }}
+              >{editSaving ? 'Guardando...' : 'Guardar cambios'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

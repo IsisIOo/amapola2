@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Sidebar from "./components/Sidebar";
 import MaterialesTable from "./components/MaterialesTable";
+import NuevoInventario from "./components/nuevo-inventario";
 import SalaTable from "./components/SalaTable";
 import UsuariosTable from "./components/UsuariosTable";
 import HistoryTable from "./components/HistoryTable";
@@ -8,6 +9,7 @@ import Asignaciones from "./components/asignaciones";
 import InfoGeneral from "./components/info-general";
 import EditUserModal from "./components/EditUserModal";
 import PrestamosActivos from "./components/PrestamosActivos";
+import ToastProvider from "./components/ToastProvider";
 import { useUi } from "./context/UiContext";
 import "./Dashboard.css";
 
@@ -15,7 +17,20 @@ function Dashboard({ onUserUpdate }) {
   const [inventario, setInventario] = useState([]);
   const [salas, setSalas] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
-  const [vista, setVista] = useState("materiales");
+  // Obtener usuario actual
+  const user = JSON.parse(sessionStorage.getItem("user"));
+  
+  // Determinar vista inicial basada en el perfil del usuario
+  const getVistaInicial = () => {
+    if (user?.perfil === "dirección") {
+      return "info-general";
+    } else if (user?.perfil === "profesor" || user?.perfil === "biblioteca") {
+      return "inventario_salas";
+    }
+    return "materiales"; // Vista por defecto para otros perfiles
+  };
+  
+  const [vista, setVista] = useState(getVistaInicial());
   const [salaSeleccionada, setSalaSeleccionada] = useState(null);
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -25,8 +40,6 @@ function Dashboard({ onUserUpdate }) {
   const [cargando, setCargando] = useState(true);
 
   const { setTitle } = useUi();
-
-  const user = JSON.parse(sessionStorage.getItem("user"));
 
   // Cargar catálogo completo de materiales (desde tabla 'materiales')
   const cargarTodosLosMateriales = async () => {
@@ -102,6 +115,16 @@ function Dashboard({ onUserUpdate }) {
       }
     } catch (err) {
       console.error("Error salas:", err);
+    }
+  };
+
+  // Recarga rápida solo del listado de usuarios (sin bloquear toda la app)
+  const recargarUsuariosRapido = async () => {
+    try {
+      const usuariosData = await fetch("http://127.0.0.1:5000/usuarios").then(res => res.json());
+      if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
+    } catch (err) {
+      console.error("Error usuarios:", err);
     }
   };
 
@@ -297,6 +320,7 @@ function Dashboard({ onUserUpdate }) {
   if (cargando) {
     return (
       <div className="dashboard-layout">
+        <ToastProvider />
         <div className="dashboard-content" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
           <div style={{ fontSize: '18px', color: '#666' }}>Cargando datos...</div>
         </div>
@@ -316,6 +340,8 @@ function Dashboard({ onUserUpdate }) {
         selectedSala={salaSeleccionada && Array.isArray(salaSeleccionada) && salaSeleccionada[0] ? (salaSeleccionada[0].sala || salaSeleccionada[0].SALA) : null}
         selectedVista={vista}
       />
+
+      <ToastProvider />
 
       <main className="dashboard-content">
         {vista === "materiales" && user?.perfil === "dirección" && (
@@ -358,60 +384,104 @@ function Dashboard({ onUserUpdate }) {
           <Asignaciones />
         )}
 
-        {vista === "info-general" && (
+        {vista === "inventario_salas" && (
+          <NuevoInventario
+            materiales={inventario}
+            catalogo={materialesCatalogo}
+            onMaterialActualizado={cargarDatosIniciales}
+            usuarioMap={usuariosMap}
+          />
+        )}
+
+        {vista === "info-general" && user?.perfil === "dirección" && (
           <InfoGeneral />
         )}
 
+
         {vista === "usuarios" && user?.perfil === "dirección" && (
-          <div className="usuarios-page">
-            <h2 className="page-title">Usuarios - Colegio Amapolas</h2>
-
-            <UsuariosTable usuarios={usuarios} onRefresh={cargarDatosIniciales} onUserEdited={handleUserEdited} />
-
-            <div className="users-footer">
-              <button
-                className="btn-add-user"
-                onClick={() => setShowCreateUser(true)}
-                title="Crear nuevo usuario"
-                style={{
-                  background: "#e63e7c",
-                  border: "none",
-                  color: "#fff",
-                  borderRadius: 8,
-                  padding: "8px 12px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  transition: "background 0.2s, box-shadow 0.2s",
-                }}
-                onMouseOver={e => e.currentTarget.style.background = "#c92a5c"}
-                onMouseOut={e => e.currentTarget.style.background = "#e63e7c"}
-              >
-                + Nuevo usuario
-              </button>
+        <div className="usuarios-page">
+          <div className="usuarios-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+              <h2 className="page-title" style={{ margin: 0 }}>Usuarios</h2>
+              <div style={{ fontSize: 14, color: '#555' }}>Total usuarios: <strong>{usuarios.length}</strong></div>
             </div>
-
-            {showCreateUser && (
-              <EditUserModal
-                user={{ nombre: "", email: "", perfil: "", contrasena: "" }}
-                onClose={() => setShowCreateUser(false)}
-                onSaved={async (nuevoUsuario) => {
-                  try {
-                    const res = await fetch("http://127.0.0.1:5000/usuarios", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(nuevoUsuario),
-                    });
-                    if (!res.ok) throw new Error("No se pudo crear el usuario");
-                    setShowCreateUser(false);
-                    cargarDatosIniciales();
-                  } catch (e) {
-                    alert(e.message || "Error al crear usuario");
-                  }
-                }}
-              />
-            )}
+            <button
+              className="btn-add-user2"
+              onClick={() => setShowCreateUser(true)}
+              title="Crear nuevo usuario"
+            >
+              + Nuevo usuario
+            </button>
           </div>
-        )}
+
+          <div className="info" style={{ marginTop: 8, marginBottom: 8 }}>
+            <p style={{ margin: 0, fontSize: '14px', color: '#555' }}>Se muestra la información de los usuarios ingresados en el sistema</p>
+          </div>
+
+          <UsuariosTable
+            usuarios={usuarios}
+            onRefresh={recargarUsuariosRapido}
+            onUserEdited={handleUserEdited}
+          />
+
+          {showCreateUser && (
+            <EditUserModal
+              user={{ nombre: "", email: "", perfil: "", contrasena: "" }}
+              onClose={() => setShowCreateUser(false)}
+              onSaved={async (nuevoUsuario) => {
+                try {
+                  const res = await fetch("http://127.0.0.1:5000/usuarios", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(nuevoUsuario),
+                  });
+                  if (!res.ok) throw new Error("No se pudo crear el usuario");
+                  const creado = await res.json().catch(() => ({}));
+                  setShowCreateUser(false);
+                  // Actualizar listado local sin recargar toda la app
+                  if (creado && (creado.email || creado.id)) {
+                    setUsuarios((prev) => {
+                      const idx = prev.findIndex(u => u.email === creado.email);
+                      if (idx >= 0) {
+                        const copy = [...prev];
+                        copy[idx] = { ...copy[idx], ...creado };
+                        return copy;
+                      }
+                      return [creado, ...prev];
+                    });
+                  } else {
+                    // Si el backend no devolvió el objeto, refrescar solo usuarios
+                    recargarUsuariosRapido();
+                  }
+                  try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: `Usuario ${nuevoUsuario.email} creado` } })); } catch(_) {}
+                  // Registrar en historial (usar usuario que realiza la acción desde sessionStorage)
+                  try {
+                    const actor = JSON.parse(sessionStorage.getItem('user')) || {};
+                    await fetch('http://127.0.0.1:5000/historial/registrar', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        accion: 'crear_usuario',
+                        usuario_id: actor.id || 0,
+                        usuario_nombre: actor.nombre || actor.email || 'Desconocido',
+                        sala: null,
+                        material_id: null,
+                        material_nombre: null,
+                        detalles: `Usuario creado: ${nuevoUsuario.email}`
+                      })
+                    });
+                    try { window.dispatchEvent(new Event('historial:changed')); } catch(_) {}
+                  } catch (err) { console.warn('No se pudo registrar historial crear_usuario', err); }
+                } catch (e) {
+                  alert(e.message || "Error al crear usuario");
+                }
+              }}
+            />
+          )}
+
+  </div>
+)}
+
       </main>
     </div>
   );
