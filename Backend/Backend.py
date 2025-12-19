@@ -25,14 +25,21 @@ def get_operation_lock(key):
             operation_locks[key] = threading.RLock()
         return operation_locks[key]
 
-# Inicialización de base de datos al inicio del servicio
-@app.before_first_request
-def _init_db_on_start():
-    try:
-        db.init_database()
-    except Exception as e:
-        # No impedir el arranque por fallo de inicialización; loguear advertencia.
-        print(f"Advertencia: no se pudo inicializar la base de datos al inicio: {e}")
+# Inicialización de base de datos segura (una sola vez)
+db_initialized = False
+
+@app.before_request
+def _ensure_db_initialized():
+    global db_initialized
+    if not db_initialized:
+        with lock_manager:
+            if not db_initialized:
+                try:
+                    db.init_database()
+                except Exception as e:
+                    print(f"Advertencia: no se pudo inicializar la base de datos: {e}")
+                else:
+                    db_initialized = True
 
 # ================== USUARIOS ==================
 
