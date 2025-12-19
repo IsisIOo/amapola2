@@ -12,7 +12,20 @@ from datetime import datetime
 import threading
 
 app = Flask(__name__)
-CORS(app)
+# CORS amplio para frontend estático (preflight OK y headers comunes)
+CORS(
+    app,
+    resources={r"/*": {"origins": os.getenv("ALLOWED_ORIGINS", "*")}},
+    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+@app.after_request
+def _add_cors_headers(resp):
+    resp.headers.setdefault("Access-Control-Allow-Origin", os.getenv("ALLOWED_ORIGINS", "*"))
+    resp.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+    resp.headers.setdefault("Access-Control-Allow-Headers", "Content-Type, Authorization")
+    return resp
 
 # Lock para operaciones críticas a nivel de aplicación
 operation_locks = {}
@@ -31,6 +44,9 @@ db_initialized = False
 @app.before_request
 def _ensure_db_initialized():
     global db_initialized
+    # No intentar inicializar la BD durante preflights CORS
+    if request.method == "OPTIONS":
+        return
     if not db_initialized:
         with lock_manager:
             if not db_initialized:
