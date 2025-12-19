@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiFetch, apiUrl } from "../api";
 import './asignaciones.css';
 
 export default function Asignaciones() {
@@ -33,7 +34,7 @@ export default function Asignaciones() {
   const registrarEnHistorial = async (accion, detallesExtra = {}) => {
     const user = JSON.parse(sessionStorage.getItem("user"));
     try {
-      await fetch("http://127.0.0.1:5000/historial/registrar", {
+      await apiFetch("/historial/registrar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -92,9 +93,9 @@ export default function Asignaciones() {
       setLoading(true);
       try {
         const [encRes, usersRes, salasRes] = await Promise.all([
-          fetch('http://127.0.0.1:5000/encargados'),
-          fetch('http://127.0.0.1:5000/usuarios'),
-          fetch('http://127.0.0.1:5000/salas/todas')
+          apiFetch('/encargados'),
+          apiFetch('/usuarios'),
+          apiFetch('/salas/todas')
         ]);
 
         const enc = encRes.ok ? await encRes.json() : [];
@@ -150,7 +151,7 @@ export default function Asignaciones() {
   const handleChange = async (nombre, nuevoId) => {
     setSavingMap(prev => ({ ...prev, [nombre]: true }));
     try {
-      const res = await fetch('http://127.0.0.1:5000/encargados/actualizar', {
+      const res = await apiFetch('/encargados/actualizar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nombre, encargado_id: nuevoId ? Number(nuevoId) : null })
@@ -201,7 +202,7 @@ export default function Asignaciones() {
     if (!nuevo) { showToast('error', "El nuevo nombre es obligatorio"); return; }
     if (nuevo.toLowerCase() === actual.trim().toLowerCase()) { setModalRenombrarVisible(false); return; }
     try {
-      const res = await fetch('http://127.0.0.1:5000/salas/renombrar', {
+      const res = await apiFetch('/salas/renombrar', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sala_actual: actual, nueva_sala: nuevo })
@@ -244,7 +245,7 @@ export default function Asignaciones() {
   const handleDeleteSala = async (nombre) => {
     if (!confirm(`¿Eliminar TODA la sala "${nombre}" y sus registros?`)) return;
     try {
-      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_por_nombre/${encodeURIComponent(nombre)}`, { method: 'DELETE' });
+      const res = await fetch(apiUrl(`/salas/eliminar_por_nombre/${encodeURIComponent(nombre)}`), { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || 'No se pudo eliminar la sala');
       // Notificar a otras vistas y actualizar estados locales
@@ -277,7 +278,7 @@ export default function Asignaciones() {
     }
     try {
       const responsableId = crearForm.responsable_actualizacion || user?.id || null;
-      const res = await fetch('http://127.0.0.1:5000/salas/crear', {
+      const res = await fetch(apiUrl('/salas/crear'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -295,7 +296,7 @@ export default function Asignaciones() {
       // Enlazar encargado en tabla Encargados
       if (responsableId != null) {
         try {
-          await fetch('http://127.0.0.1:5000/encargados/actualizar', {
+          await apiFetch('/encargados/actualizar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nombre: crearForm.sala.trim(), encargado_id: Number(responsableId) })

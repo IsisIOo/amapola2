@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "../api";
 import "./SalaTable.css";
 import CrearMaterialModal from "./CrearMaterialModal";
 
@@ -57,7 +58,7 @@ export default function MaterialesTable({
     let cancelled = false;
     const loadUsers = async () => {
       try {
-        const res = await fetch("http://127.0.0.1:5000/usuarios");
+        const res = await apiFetch("/usuarios");
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
@@ -82,7 +83,7 @@ export default function MaterialesTable({
     let cancelled = false;
     const loadEncargados = async () => {
       try {
-        const res = await fetch("http://127.0.0.1:5000/encargados");
+        const res = await apiFetch("/encargados");
         if (!res.ok) return setEncargadosMap({});
         const data = await res.json();
         if (cancelled) return;
@@ -175,7 +176,7 @@ export default function MaterialesTable({
   const registrarEnHistorial = async (accion, detallesExtra = {}) => {
     const user = JSON.parse(sessionStorage.getItem("user"));
     try {
-      await fetch("http://127.0.0.1:5000/historial/registrar", {
+      await apiFetch("/historial/registrar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

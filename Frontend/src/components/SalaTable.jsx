@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiFetch, apiUrl } from "../api";
 import { IoClose } from "react-icons/io5";
 import "./SalaTable.css";
 
@@ -120,7 +121,7 @@ export default function SalaTable({
     const user = JSON.parse(sessionStorage.getItem("user"));
     
     try {
-      await fetch("http://127.0.0.1:5000/historial/registrar", {
+      await apiFetch("/historial/registrar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -325,7 +326,7 @@ export default function SalaTable({
 
   // Cargar salas disponibles para transferir
   useEffect(() => {
-    fetch("http://127.0.0.1:5000/salas/todas")
+    apiFetch("/salas/todas")
       .then((res) => res.json())
       .then((data) => {
         const arr = Array.isArray(data) ? data : [];
@@ -350,7 +351,7 @@ export default function SalaTable({
 
   // Cargar usuarios para edición
   useEffect(() => {
-    fetch("http://127.0.0.1:5000/usuarios")
+    apiFetch("/usuarios")
       .then((res) => res.json())
       .then((data) => Array.isArray(data) && setUsuarios(data))
       .catch(() => setUsuarios([]));
@@ -360,7 +361,7 @@ export default function SalaTable({
   useEffect(() => {
     let cancelled = false;
     const load = () => {
-      fetch("http://127.0.0.1:5000/encargados")
+      apiFetch("/encargados")
         .then(res => {
           if (!res.ok) throw new Error('no encontrado');
           return res.json();
@@ -417,7 +418,7 @@ export default function SalaTable({
 
   // Cargar materiales disponibles
   useEffect(() => {
-    fetch("http://127.0.0.1:5000/materiales")
+    apiFetch("/materiales")
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -445,7 +446,7 @@ export default function SalaTable({
     try {
       const usuarioActual = JSON.parse(sessionStorage.getItem("user")) || {};
       const res = await fetch(
-        `http://127.0.0.1:5000/salas/editar/${filaSeleccionada.id}`,
+        apiUrl(`/salas/editar/${filaSeleccionada.id}`),
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -532,7 +533,7 @@ export default function SalaTable({
   datosEnvio.responsable_actualizacion = usuarioActual.id || null;
 
       const res = await fetch(
-        `http://127.0.0.1:5000/salas/editar_material/${editForm.id}`,
+        apiUrl(`/salas/editar_material/${editForm.id}`),
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -581,7 +582,7 @@ export default function SalaTable({
 
     try {
       const user = JSON.parse(sessionStorage.getItem("user")) || {};
-      const res = await fetch(`http://127.0.0.1:5000/salas/eliminar_material/${fila.id}`, {
+      const res = await fetch(apiUrl(`/salas/eliminar_material/${fila.id}`), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ usuario_id: user?.id || null })
@@ -621,7 +622,7 @@ export default function SalaTable({
     }
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/salas/crear", {
+      const res = await fetch(apiUrl("/salas/crear"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -675,7 +676,7 @@ export default function SalaTable({
       try {
         const encargadoId = crearForm.responsable_actualizacion?.id ?? crearForm.responsable_actualizacion ?? user?.id ?? null;
         if (encargadoId != null) {
-          await fetch('http://127.0.0.1:5000/encargados/actualizar', {
+          await apiFetch('/encargados/actualizar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nombre: crearForm.sala, encargado_id: Number(encargadoId) })
@@ -751,7 +752,7 @@ export default function SalaTable({
         }
       });
 
-      const res = await fetch("http://127.0.0.1:5000/salas/crear", {
+      const res = await fetch(apiUrl("/salas/crear"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(datosEnvio),
@@ -814,7 +815,7 @@ export default function SalaTable({
     const materialNombre = resolveNombreMaterial(filaSeleccionada);
 
     try {
-        const res = await fetch("http://127.0.0.1:5000/api/prestamos", { 
+        const res = await apiFetch("/api/prestamos", { 
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

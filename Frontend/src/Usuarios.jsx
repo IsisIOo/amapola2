@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import EditUserModal from "../components/EditUserModal";
+import { apiFetch } from "./api";
 
 export default function Usuarios() {
 const [usuarios, setUsuarios] = useState([]);
@@ -9,7 +10,7 @@ const [showCreate, setShowCreate] = useState(false);
 const cargarUsuarios = async () => {
     setLoading(true);
     try {
-    const res = await fetch("http://127.0.0.1:5000/usuarios");
+    const res = await apiFetch("/usuarios");
     const data = await res.json();
     setUsuarios(Array.isArray(data) ? data : []);
     } catch (e) {
@@ -68,7 +69,7 @@ return (
             onClose={() => setShowCreate(false)}
             onSaved={async (nuevoUsuario) => {
                 try {
-                    const res = await fetch("http://127.0.0.1:5000/usuarios", {
+                    const res = await apiFetch("/usuarios", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(nuevoUsuario),

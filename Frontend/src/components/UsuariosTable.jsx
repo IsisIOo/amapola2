@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { apiFetch, apiUrl } from "../api";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import "./UsuariosTable.css";
 import "./asignaciones.css";
@@ -54,7 +55,7 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
   const usuariosVisibles = sortedSource.slice(indiceInicio, indiceFin);
 
   const buildUrlForEmail = (email) =>
-    `http://127.0.0.1:5000/usuarios/${encodeURIComponent((email ?? "").trim())}`;
+    apiUrl(`/usuarios/${encodeURIComponent((email ?? "").trim())}`);
 
   const tryWithEmailVariants = async (method, email, options = {}) => {
     const e1 = (email ?? "").trim();
@@ -93,7 +94,7 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
 
       try {
         const actor = JSON.parse(sessionStorage.getItem('user')) || {};
-        await fetch('http://127.0.0.1:5000/historial/registrar', {
+        await apiFetch('/historial/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -267,7 +268,7 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
           onClose={() => setEditUser(null)}
           onSaved={async (userEditado) => {
              try {
-                const url = `http://127.0.0.1:5000/usuarios/${encodeURIComponent(userEditado.email)}`;
+                const url = apiUrl(`/usuarios/${encodeURIComponent(userEditado.email)}`);
                 const res = await fetch(url, {
                   method: "PUT",
                   headers: { "Content-Type": "application/json" },

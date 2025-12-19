@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from "../api";
 import './info-general.css';
 import { FiPackage, FiAlertCircle, FiTrash2, FiPlusCircle, FiEdit3, FiRepeat, FiUser, FiCheckCircle, FiXCircle  } from 'react-icons/fi';
 import { AiFillCheckCircle } from "react-icons/ai";
@@ -30,9 +31,9 @@ export default function InfoGeneral() {
       setLoading(true);
       try {
         const [histRes, invRes, salasRes] = await Promise.all([
-          fetch('http://127.0.0.1:5000/historial').then(r => r.ok ? r.json() : []),
-          fetch('http://127.0.0.1:5000/inventario/total_id').then(r => r.ok ? r.json() : []),
-          fetch('http://127.0.0.1:5000/salas/todas').then(r => r.ok ? r.json() : [])
+          apiFetch('/historial').then(r => r.ok ? r.json() : []),
+          apiFetch('/inventario/total_id').then(r => r.ok ? r.json() : []),
+          apiFetch('/salas/todas').then(r => r.ok ? r.json() : [])
         ]);
 
         const now = new Date();

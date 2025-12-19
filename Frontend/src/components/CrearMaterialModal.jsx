@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiFetch, apiUrl } from "../api";
 
 export default function CrearMaterialModal({ onClose, onCreated }) {
   const [nombre, setNombre] = useState("");
@@ -16,7 +17,7 @@ export default function CrearMaterialModal({ onClose, onCreated }) {
     try {
       // Verificar duplicados (case-insensitive) consultando el backend
       try {
-        const listRes = await fetch("http://127.0.0.1:5000/materiales");
+        const listRes = await apiFetch("/materiales");
         if (listRes.ok) {
           const list = await listRes.json();
           if (Array.isArray(list) && list.some(m => (m.nombre_especies || '').trim().toLowerCase() === valor.toLowerCase())) {
@@ -29,7 +30,7 @@ export default function CrearMaterialModal({ onClose, onCreated }) {
       } catch (e) {
         // si falla la verificación, continuar y dejar que el backend valide
       }
-      const res = await fetch("http://127.0.0.1:5000/materiales/crear", {
+      const res = await fetch(apiUrl("/materiales/crear"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre_especies: valor })
@@ -45,7 +46,7 @@ export default function CrearMaterialModal({ onClose, onCreated }) {
       // Registrar en historial (no bloquear flujo si falla)
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await fetch('http://127.0.0.1:5000/historial/registrar', {
+        await apiFetch('/historial/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

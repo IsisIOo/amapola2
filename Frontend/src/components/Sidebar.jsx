@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { apiFetch } from "../api";
 import { FaBars, FaTimes } from "react-icons/fa";
 
 export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpen, onToggle, selectedSala, selectedVista }) {
@@ -29,7 +30,7 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
 
     const load = async () => {
       try {
-        const res = await fetch('http://127.0.0.1:5000/encargados');
+        const res = await apiFetch('/encargados');
         if (!res.ok) throw new Error('no encargado');
         const data = await res.json();
         if (cancelled) return;

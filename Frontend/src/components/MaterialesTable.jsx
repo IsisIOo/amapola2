@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { apiFetch, apiUrl } from "../api";
 import { IoClose } from "react-icons/io5";
 import CrearMaterialModal from "./CrearMaterialModal";
 import "./MaterialesTable.css";
@@ -134,7 +135,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
     setEditSaving(true);
     try {
-      const res = await fetch(`http://127.0.0.1:5000/materiales/${editMaterialId}`, {
+      const res = await fetch(apiUrl(`/materiales/${editMaterialId}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nombre_especies: nuevoTrim })
@@ -146,7 +147,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       // Historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await fetch('http://127.0.0.1:5000/historial/registrar', {
+        await apiFetch('/historial/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -189,7 +190,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
     setCreando(true);
     try {
-      const res = await fetch("http://127.0.0.1:5000/materiales/crear", {
+      const res = await fetch(apiUrl("/materiales/crear"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nombre_especies: nombre })
@@ -210,7 +211,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       // Registrar en historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await fetch('http://127.0.0.1:5000/historial/registrar', {
+        await apiFetch('/historial/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -263,7 +264,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/materiales/${matId}`, { method: 'DELETE' });
+      const res = await fetch(apiUrl(`/materiales/${matId}`), { method: 'DELETE' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Error al eliminar material');
       const count = body?.registros_salas_eliminados ?? 0;
@@ -272,7 +273,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       // Registrar en historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await fetch('http://127.0.0.1:5000/historial/registrar', {
+        await apiFetch('/historial/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

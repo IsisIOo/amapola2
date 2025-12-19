@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch } from "../api";
 import "./HistoryTable.css"; // Reutiliza los estilos
 
 export default function PrestamosActivos() {
@@ -8,7 +9,7 @@ export default function PrestamosActivos() {
     const cargarPrestamos = async () => {
         setLoading(true);
         try {
-            const res = await fetch("http://127.0.0.1:5000/api/prestamos/activos");
+            const res = await apiFetch("/api/prestamos/activos");
             if (!res.ok) throw new Error("No se pudieron cargar los préstamos");
             const data = await res.json();
             setPrestamos(Array.isArray(data) ? data : []);
@@ -28,7 +29,7 @@ export default function PrestamosActivos() {
         if (!confirm("¿Confirmar la devolución de este material?")) return;
 
         try {
-            const res = await fetch(`http://127.0.0.1:5000/api/prestamos/${prestamoId}/devolver`, {
+            const res = await apiFetch(`/api/prestamos/${prestamoId}/devolver`, {
                 method: "POST"
             });
             const data = await res.json();

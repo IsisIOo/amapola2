@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "../api";
 import { PiMicrosoftExcelLogoFill } from "react-icons/pi";
 
 
@@ -17,7 +18,7 @@ export default function HistoryTable() {
   const cargarHistorial = async () => {
     try {
       setCargando(true);
-      const response = await fetch("http://127.0.0.1:5000/historial");
+      const response = await apiFetch("/historial");
       if (response.ok) {
         const data = await response.json();
         setHistorial(Array.isArray(data) ? data : []);
@@ -118,7 +119,7 @@ export default function HistoryTable() {
   // Función para exportar a Excel
   const exportarAExcel = async () => {
     try {
-      const response = await fetch("http://127.0.0.1:5000/historial/exportar/excel");
+      const response = await apiFetch("/historial/exportar/excel");
       if (response.ok) {
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiFetch } from "./api";
 import "./login.css";
 import logo from "./assets/logo-amapolas.png";
 
@@ -14,7 +15,7 @@ function Login({ onLogin }) {
     setLoading(true);
 
     try {
-      const res = await fetch("http://127.0.0.1:5000/login", {
+      const res = await apiFetch("/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, contrasena }),

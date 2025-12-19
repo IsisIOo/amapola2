@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { apiFetch, apiUrl } from "./api";
 import Sidebar from "./components/Sidebar";
 import MaterialesTable from "./components/MaterialesTable";
 import NuevoInventario from "./components/nuevo-inventario";
@@ -44,7 +45,7 @@ function Dashboard({ onUserUpdate }) {
   // Cargar catálogo completo de materiales (desde tabla 'materiales')
   const cargarTodosLosMateriales = async () => {
     try {
-      const response = await fetch("http://127.0.0.1:5000/materiales");
+      const response = await apiFetch("/materiales");
       if (response.ok) {
         const materiales = await response.json();
         // materiales es un array de objetos {id, nombre_especies}
@@ -68,7 +69,7 @@ function Dashboard({ onUserUpdate }) {
   // Función para cargar el mapa de usuarios
   const cargarMapaUsuarios = async () => {
     try {
-      const response = await fetch("http://127.0.0.1:5000/usuarios/todas");
+      const response = await apiFetch("/usuarios/todas");
       if (response.ok) {
         const usuarios = await response.json();
         const map = {};
@@ -90,7 +91,7 @@ function Dashboard({ onUserUpdate }) {
   // Función para recargar el inventario
   const recargarInventario = async () => {
     try {
-      const inventarioData = await fetch("http://127.0.0.1:5000/inventario/total_id").then(res => res.json());
+      const inventarioData = await apiFetch("/inventario/total_id").then(res => res.json());
       if (Array.isArray(inventarioData)) {
         setInventario(inventarioData);
       }
@@ -102,7 +103,7 @@ function Dashboard({ onUserUpdate }) {
   // Función para recargar salas
   const recargarSalas = async () => {
     try {
-      const salasData = await fetch("http://127.0.0.1:5000/salas/todas").then(res => res.json());
+      const salasData = await apiFetch("/salas/todas").then(res => res.json());
       if (Array.isArray(salasData)) {
         // Ordenar las salas por nombre antes de guardarlas en el estado
         const sorted = [...salasData].sort((a, b) => {
@@ -121,7 +122,7 @@ function Dashboard({ onUserUpdate }) {
   // Recarga rápida solo del listado de usuarios (sin bloquear toda la app)
   const recargarUsuariosRapido = async () => {
     try {
-      const usuariosData = await fetch("http://127.0.0.1:5000/usuarios").then(res => res.json());
+      const usuariosData = await apiFetch("/usuarios").then(res => res.json());
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
     } catch (err) {
       console.error("Error usuarios:", err);
@@ -135,9 +136,9 @@ function Dashboard({ onUserUpdate }) {
       const [materialesMap, usuariosMap, inventarioData, salasData, usuariosData] = await Promise.all([
         cargarTodosLosMateriales(),
         cargarMapaUsuarios(),
-        fetch("http://127.0.0.1:5000/inventario/total_id").then(res => res.json()),
-        fetch("http://127.0.0.1:5000/salas/todas").then(res => res.json()),
-        fetch("http://127.0.0.1:5000/usuarios").then(res => res.json())
+        apiFetch("/inventario/total_id").then(res => res.json()),
+        apiFetch("/salas/todas").then(res => res.json()),
+        apiFetch("/usuarios").then(res => res.json())
       ]);
 
       if (Array.isArray(inventarioData)) setInventario(inventarioData);
@@ -214,7 +215,7 @@ function Dashboard({ onUserUpdate }) {
       // Usar encodeURI en lugar de encodeURIComponent para preservar '/' en el path (Flask <path:>)
       const safeName = encodeURI(salaRaw);
       const response = await fetch(
-        `http://127.0.0.1:5000/inventario/${safeName}`
+        apiUrl(`/inventario/${safeName}`)
       );
       const data = await response.json();
       setSalaSeleccionada(Array.isArray(data) ? data : []);
@@ -263,7 +264,7 @@ function Dashboard({ onUserUpdate }) {
     }
 
     // Recargar usuarios
-    fetch("http://127.0.0.1:5000/usuarios")
+    apiFetch("/usuarios")
       .then((res) => res.json())
       .then((data) => Array.isArray(data) && setUsuarios(data))
       .catch((err) => console.error("Error usuarios:", err));
@@ -430,7 +431,7 @@ function Dashboard({ onUserUpdate }) {
               onClose={() => setShowCreateUser(false)}
               onSaved={async (nuevoUsuario) => {
                 try {
-                  const res = await fetch("http://127.0.0.1:5000/usuarios", {
+                  const res = await apiFetch("/usuarios", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(nuevoUsuario),
@@ -457,7 +458,7 @@ function Dashboard({ onUserUpdate }) {
                   // Registrar en historial (usar usuario que realiza la acción desde sessionStorage)
                   try {
                     const actor = JSON.parse(sessionStorage.getItem('user')) || {};
-                    await fetch('http://127.0.0.1:5000/historial/registrar', {
+                    await apiFetch('/historial/registrar', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({

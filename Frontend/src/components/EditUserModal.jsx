@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiFetch, apiUrl } from "../api";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 
 export default function EditUserModal({ user, onClose, onSaved }) {
@@ -40,13 +41,13 @@ export default function EditUserModal({ user, onClose, onSaved }) {
         // Comportamiento por defecto: el modal realiza la petición al backend
         let res;
         if (esNuevo) {
-          res = await fetch("http://127.0.0.1:5000/usuarios", {
+          res = await apiFetch("/usuarios", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(form),
           });
         } else {
-          res = await fetch(`http://127.0.0.1:5000/usuarios/${encodeURIComponent(form.email)}`, {
+          res = await fetch(apiUrl(`/usuarios/${encodeURIComponent(form.email)}`), {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(form),
