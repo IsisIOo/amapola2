@@ -335,6 +335,11 @@ def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar
         return dict(updated) if updated else None
             
 def obtener_usuarios():
+                # Recuperar la transacción para no abortar el resto de operaciones
+                try:
+                    cur.connection.rollback()
+                except Exception:
+                    pass
     with get_cursor() as cur:
         cur.execute("SELECT * FROM usuarios ORDER BY id;")
         rows = cur.fetchall()

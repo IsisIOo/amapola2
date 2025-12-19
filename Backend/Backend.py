@@ -44,9 +44,9 @@ db_initialized = False
 @app.before_request
 def _ensure_db_initialized():
     global db_initialized
-    # No intentar inicializar la BD durante preflights CORS
+    # Responder 204 a preflights CORS y no tocar la BD
     if request.method == "OPTIONS":
-        return
+        return ("", 204)
     if not db_initialized:
         with lock_manager:
             if not db_initialized:
