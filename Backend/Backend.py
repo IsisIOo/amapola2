@@ -2,30 +2,23 @@ from flask import Flask, request, jsonify, send_from_directory, Response, send_f
 from flask_cors import CORS
 import json
 from collections import OrderedDict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import os
 import DataBase as db   
 import io
 import xlsxwriter
-from datetime import datetime
 import threading
+import jwt
+from functools import wraps
 
 app = Flask(__name__)
-# CORS amplio para frontend estático (preflight OK y headers comunes)
-CORS(
-    app,
-    resources={r"/*": {"origins": os.getenv("ALLOWED_ORIGINS", "*")}},
-    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
-)
+CORS(app)
 
-@app.after_request
-def _add_cors_headers(resp):
-    resp.headers.setdefault("Access-Control-Allow-Origin", os.getenv("ALLOWED_ORIGINS", "*"))
-    resp.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-    resp.headers.setdefault("Access-Control-Allow-Headers", "Content-Type, Authorization")
-    return resp
+# Configuración JWT
+app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'fallback_secret_key_change_in_production')
+app.config['JWT_ACCESS_TOKEN_EXPIRE_MINUTES'] = int(os.getenv('JWT_ACCESS_TOKEN_EXPIRE_MINUTES', 30))
+app.config['JWT_REFRESH_TOKEN_EXPIRE_DAYS'] = int(os.getenv('JWT_REFRESH_TOKEN_EXPIRE_DAYS', 7))
 
 # Lock para operaciones críticas a nivel de aplicación
 operation_locks = {}
@@ -38,29 +31,266 @@ def get_operation_lock(key):
             operation_locks[key] = threading.RLock()
         return operation_locks[key]
 
-# Inicialización de base de datos segura (una sola vez)
-db_initialized = False
+# ================== DECORADORES DE AUTENTICACIÓN ==================
 
-@app.before_request
-def _ensure_db_initialized():
-    global db_initialized
-    # Responder 204 a preflights CORS y no tocar la BD
-    if request.method == "OPTIONS":
-        return ("", 204)
-    if not db_initialized:
-        with lock_manager:
-            if not db_initialized:
-                try:
-                    db.init_database()
-                except Exception as e:
-                    print(f"Advertencia: no se pudo inicializar la base de datos: {e}")
-                else:
-                    db_initialized = True
+def token_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = None
+        
+        # Obtener token del header Authorization
+        if 'Authorization' in request.headers:
+            try:
+                auth_header = request.headers['Authorization']
+                if auth_header.startswith('Bearer '):
+                    token = auth_header.split(' ')[1]
+            except:
+                pass
+        
+        if not token:
+            return jsonify({'error': 'Token de acceso requerido'}), 401
+        
+        try:
+            # Decodificar el token
+            data = jwt.decode(token, app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+            current_user = {
+                'id': data['user_id'],
+                'email': data['email'],
+                'nombre': data.get('nombre'),
+                'perfil': data.get('perfil')
+            }
+        except jwt.ExpiredSignatureError:
+            return jsonify({'error': 'Token expirado'}), 401
+        except jwt.InvalidTokenError:
+            return jsonify({'error': 'Token inválido'}), 401
+        except Exception as e:
+            return jsonify({'error': 'Error al validar token'}), 401
+        
+        # Pasar el usuario a la función decorada
+        return f(current_user, *args, **kwargs)
+    
+    return decorated
+
+def admin_required(f):
+    @wraps(f)
+    def decorated(current_user, *args, **kwargs):
+        if current_user['perfil'].lower() not in ['admin', 'administrador', 'dirección']:
+            return jsonify({'error': 'Permiso denegado. Se requiere rol de dirección'}), 403
+        return f(current_user, *args, **kwargs)
+    return decorated
+
+def profesor_o_admin_required(f):
+    @wraps(f)
+    def decorated(current_user, *args, **kwargs):
+        if current_user['perfil'].lower() not in ['admin', 'administrador', 'dirección', 'profesor', 'biblioteca']:
+            return jsonify({'error': 'Permiso denegado. Se requiere rol de dirección o profesor'}), 403
+        return f(current_user, *args, **kwargs)
+    return decorated
+
+# ================== FUNCIONES JWT ==================
+
+def generar_tokens(user_data):
+    """Genera access y refresh tokens"""
+    access_token_expires = timedelta(minutes=app.config['JWT_ACCESS_TOKEN_EXPIRE_MINUTES'])
+    refresh_token_expires = timedelta(days=app.config['JWT_REFRESH_TOKEN_EXPIRE_DAYS'])
+    
+    # Access Token
+    access_token_payload = {
+        'user_id': user_data['id'],
+        'email': user_data['email'],
+        'nombre': user_data.get('nombre'),
+        'perfil': user_data.get('perfil'),
+        'exp': datetime.now(timezone.utc) + access_token_expires,
+        'type': 'access'
+    }
+    
+    # Refresh Token
+    refresh_token_payload = {
+        'user_id': user_data['id'],
+        'exp': datetime.now(timezone.utc) + refresh_token_expires,
+        'type': 'refresh'
+    }
+    
+    access_token = jwt.encode(
+        access_token_payload, 
+        app.config['JWT_SECRET_KEY'], 
+        algorithm='HS256'
+    )
+    
+    refresh_token = jwt.encode(
+        refresh_token_payload, 
+        app.config['JWT_SECRET_KEY'], 
+        algorithm='HS256'
+    )
+    
+    return {
+        'access_token': access_token,
+        'refresh_token': refresh_token,
+        'access_token_expires': access_token_expires.total_seconds(),
+        'refresh_token_expires': refresh_token_expires.total_seconds()
+    }
+
+# ================== AUTENTICACIÓN Y USUARIOS ==================
+
+@app.route("/login", methods=["POST"])
+def api_login():
+    data = request.json
+    email = data.get("email")
+    contrasena = data.get("contrasena")
+
+    usuario = db.obtener_usuario_por_credenciales(email, contrasena)
+
+    if usuario:
+        # Generar tokens JWT
+        tokens = generar_tokens(usuario)
+        
+        return jsonify({
+            'success': True,
+            'usuario': {
+                'id': usuario['id'],
+                'nombre': usuario['nombre'],
+                'email': usuario['email'],
+                'perfil': usuario['perfil']
+            },
+            'tokens': tokens
+        })
+    else:
+        return jsonify({"error": "Credenciales incorrectas"}), 401
+
+@app.route("/refresh_token", methods=["POST"])
+def refresh_token():
+    """Endpoint para refrescar el access token usando el refresh token"""
+    refresh_token = request.json.get('refresh_token')
+    
+    if not refresh_token:
+        return jsonify({'error': 'Refresh token requerido'}), 400
+    
+    try:
+        # Verificar refresh token
+        payload = jwt.decode(refresh_token, app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+        
+        if payload.get('type') != 'refresh':
+            return jsonify({'error': 'Token inválido'}), 401
+        
+        # Obtener información del usuario
+        usuario = db.obtener_usuario_por_id(payload['user_id'])
+        
+        if not usuario:
+            return jsonify({'error': 'Usuario no encontrado'}), 404
+        
+        # Generar nuevo access token
+        tokens = generar_tokens(usuario)
+        
+        return jsonify({
+            'success': True,
+            'access_token': tokens['access_token'],
+            'access_token_expires': tokens['access_token_expires']
+        })
+        
+    except jwt.ExpiredSignatureError:
+        return jsonify({'error': 'Refresh token expirado. Inicie sesión nuevamente'}), 401
+    except jwt.InvalidTokenError:
+        return jsonify({'error': 'Refresh token inválido'}), 401
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# backend.py - Busca el endpoint /cambiar-contrasena y actualízalo:
+
+# backend.py - Busca el endpoint /cambiar-contrasena y actualízalo:
+
+@app.route("/cambiar-contrasena", methods=["POST"])
+@token_required
+def cambiar_contrasena(current_user):
+    """Cambia la contraseña del usuario autenticado"""
+    data = request.json
+    
+    contrasena_actual = data.get('contrasena_actual')
+    nueva_contrasena = data.get('nueva_contrasena')
+    confirmar_contrasena = data.get('confirmar_contrasena')
+    
+    # Validaciones básicas
+    if not all([contrasena_actual, nueva_contrasena, confirmar_contrasena]):
+        return jsonify({'error': 'Todos los campos son requeridos'}), 400
+    
+    if nueva_contrasena != confirmar_contrasena:
+        return jsonify({'error': 'Las contraseñas nuevas no coinciden'}), 400
+    
+    if len(nueva_contrasena) < 6:
+        return jsonify({'error': 'La contraseña debe tener al menos 6 caracteres'}), 400
+    
+    # Validar que no sea la misma contraseña
+    if contrasena_actual == nueva_contrasena:
+        return jsonify({'error': 'La nueva contraseña no puede ser igual a la actual'}), 400
+    
+    try:
+        resultado = db.cambiar_contrasena_usuario(
+            current_user['email'],
+            contrasena_actual,
+            nueva_contrasena
+        )
+        
+        if resultado.get('error'):
+            return jsonify({'error': resultado['error']}), 400
+        
+        return jsonify({
+            'success': True,
+            'mensaje': 'Contraseña cambiada exitosamente',
+            'usuario': {
+                'id': current_user['id'],
+                'email': current_user['email'],
+                'nombre': current_user['nombre']
+            }
+        })
+        
+    except Exception as e:
+        print(f"Error cambiando contraseña: {e}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
+    
+@app.route("/reset-contrasena", methods=["POST"])
+@token_required
+@admin_required
+def reset_contrasena_admin(current_user):
+    """Permite a un administrador resetear la contraseña de otro usuario"""
+    data = request.json
+    
+    email_usuario = data.get('email_usuario')
+    nueva_contrasena = data.get('nueva_contrasena')
+    
+    if not all([email_usuario, nueva_contrasena]):
+        return jsonify({'error': 'Email y nueva contraseña requeridos'}), 400
+    
+    if len(nueva_contrasena) < 6:
+        return jsonify({'error': 'La contraseña debe tener al menos 6 caracteres'}), 400
+    
+    try:
+        resultado = db.reset_contrasena_por_admin(email_usuario, nueva_contrasena)
+        
+        if resultado.get('error'):
+            return jsonify({'error': resultado['error']}), 400
+        
+        return jsonify({
+            'success': True,
+            'mensaje': f'Contraseña reseteada para {email_usuario}'
+        })
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route("/perfil", methods=["GET"])
+@token_required
+def obtener_perfil(current_user):
+    """Obtiene el perfil del usuario autenticado"""
+    return jsonify({
+        'success': True,
+        'usuario': current_user
+    })
 
 # ================== USUARIOS ==================
 
 @app.route("/usuarios", methods=["POST"])
-def api_crear_usuario():
+@token_required
+@admin_required
+def api_crear_usuario(current_user):
     data = request.json
     try:
         usuario = {
@@ -77,7 +307,12 @@ def api_crear_usuario():
         return jsonify({"error": str(e)}), 400     
 
 @app.route("/usuarios/<email>", methods=["PUT"])
-def api_editar_usuario(email):
+@token_required
+def api_editar_usuario(current_user, email):
+    # Solo permitir edición si es admin o el mismo usuario
+    if current_user['perfil'].lower() not in ['admin', 'administrador', 'dirección'] and current_user['email'].lower() != email.lower():
+        return jsonify({'error': 'No tiene permiso para editar este usuario'}), 403
+    
     data = request.json
     try:
         actualizado = db.actualizar_usuario(email, data)
@@ -91,7 +326,13 @@ def api_editar_usuario(email):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/usuarios/<email>", methods=["DELETE"])
-def api_eliminar_usuario(email):
+@token_required
+@admin_required
+def api_eliminar_usuario(current_user, email):
+    # Evitar que un usuario se elimine a sí mismo
+    if current_user['email'].lower() == email.lower():
+        return jsonify({'error': 'No puede eliminar su propia cuenta'}), 400
+    
     try:
         eliminado = db.eliminar_usuario(email)
         if eliminado:
@@ -102,35 +343,18 @@ def api_eliminar_usuario(email):
         return jsonify({"error": str(e)}), 400 
     
 @app.route("/usuarios", methods=["GET"])
-def api_listar_usuarios():
+@token_required
+@admin_required
+def api_listar_usuarios(current_user):
     usuarios = db.leer_usuarios()
     return jsonify(usuarios)
-
-@app.route("/login", methods=["POST"])
-def api_login():
-    data = request.json
-    email = data.get("email")
-    contrasena = data.get("contrasena")
-
-    usuario = db.obtener_usuario_por_credenciales(email, contrasena)
-
-    if usuario:
-        return jsonify({
-            'success': True,
-            'usuario': {
-                'id': usuario['id'],
-                'nombre': usuario['nombre'],
-                'email': usuario['email'],
-                'perfil': usuario['perfil']
-            }
-        })
-    else:
-        return jsonify({"error": "Credenciales incorrectas"}), 401
 
 # ================== MATERIALES ==================
 
 @app.route("/materiales/crear", methods=["POST"])
-def api_crear_material():
+@token_required
+@admin_required
+def api_crear_material(current_user):
     data = request.json
     nombre_especies = data.get("nombre_especies")
     if not nombre_especies:
@@ -152,7 +376,9 @@ def api_crear_material():
         return jsonify({"error": "Excepción al crear material", "details": str(exc)}), 500
 
 @app.route("/materiales/<int:id_material>", methods=["PUT"])
-def api_editar_material(id_material):
+@token_required
+@admin_required
+def api_editar_material(current_user, id_material):
     data = request.json or {}
     nuevo_nombre = data.get('nombre_especies')
     if not nuevo_nombre:
@@ -173,7 +399,9 @@ def api_editar_material(id_material):
         return jsonify({"error": "Excepción al editar material", "details": str(e)}), 500
 
 @app.route("/materiales/<int:id_material>", methods=["DELETE"])
-def api_eliminar_material(id_material):
+@token_required
+@admin_required
+def api_eliminar_material(current_user, id_material):
     try:
         resultado = db.eliminar_material_cascada_atomico(id_material)
         if not resultado.get("material_eliminado"):
@@ -188,7 +416,8 @@ def api_eliminar_material(id_material):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/materiales", methods=["GET"])
-def api_listar_materiales():
+@token_required
+def api_listar_materiales(current_user):
     try:
         materiales = db.obtener_materiales()
         return jsonify(materiales)
@@ -196,7 +425,8 @@ def api_listar_materiales():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/materiales/<int:id_material>", methods=["GET"])
-def api_get_material_por_id(id_material):
+@token_required
+def api_get_material_por_id(current_user, id_material):
     try:
         mat = db.obtener_material_por_id(id_material)
         if not mat:
@@ -208,7 +438,9 @@ def api_get_material_por_id(id_material):
 # ================== SALAS ==================
 
 @app.route("/salas/crear", methods=["POST"])
-def api_crear_sala():
+@token_required
+@profesor_o_admin_required
+def api_crear_sala(current_user):
     data = request.json
     
     # Parsear fechas
@@ -265,7 +497,9 @@ def api_crear_sala():
         return jsonify({"error": "Excepción al crear sala", "details": str(exc)}), 500
 
 @app.route("/salas/editar_general/<int:id_sala>", methods=["PUT"])
-def editar_sala_general(id_sala):
+@token_required
+@admin_required
+def editar_sala_general(current_user, id_sala):
     data = request.json
     try:
         campos = [
@@ -296,7 +530,9 @@ def editar_sala_general(id_sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/salas/editar/<int:id_sala>", methods=["PUT"])
-def api_editar_sala(id_sala):
+@token_required
+@profesor_o_admin_required
+def api_editar_sala(current_user, id_sala):
     try:
         data = request.get_json()
 
@@ -304,7 +540,7 @@ def api_editar_sala(id_sala):
         fecha_cambio = data.get("fecha_cambio")
         lugar_cambio = data.get("lugar_cambio")
         fecha_ultima_modificacion = data.get("fecha_ultima_modificacion")
-        responsable_actualizacion = data.get("responsable_actualizacion")
+        responsable_actualizacion = data.get("responsable_actualizacion", current_user['nombre'])
 
         if not any([motivo_cambio, fecha_cambio, lugar_cambio, fecha_ultima_modificacion]):
             return jsonify({"error": "Debe incluir al menos un campo para actualizar."}), 400
@@ -340,7 +576,9 @@ def api_editar_sala(id_sala):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/salas/editar_material/<int:id_sala>", methods=["PUT"])
-def api_editar_material_en_sala(id_sala):
+@token_required
+@profesor_o_admin_required
+def api_editar_material_en_sala(current_user, id_sala):
     data = request.json
     try:
         descripcion_material = data.get("descripcion_material")
@@ -351,7 +589,7 @@ def api_editar_material_en_sala(id_sala):
         empresa = data.get("empresa")
         fecha = data.get("fecha")
         nro_factura = data.get("nro_factura")
-        responsable_actualizacion = data.get("responsable_actualizacion")
+        responsable_actualizacion = data.get("responsable_actualizacion", current_user['nombre'])
 
         actualizado = db.editar_material_en_sala_atomico(
             id_sala,
@@ -373,10 +611,12 @@ def api_editar_material_en_sala(id_sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/salas/eliminar_material/<int:id_sala>", methods=["DELETE"])
-def api_eliminar_material_en_sala(id_sala):
+@token_required
+@profesor_o_admin_required
+def api_eliminar_material_en_sala(current_user, id_sala):
     try:
         data = request.get_json(silent=True) or {}
-        usuario_id = data.get('usuario_id')
+        usuario_id = data.get('usuario_id', current_user['id'])
         actualizado = db.dar_baja_sala_por_id_atomico(id_sala, responsable_actualizacion=usuario_id)
         if actualizado:
             for key, value in actualizado.items():
@@ -391,7 +631,9 @@ def api_eliminar_material_en_sala(id_sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/salas/renombrar", methods=["PUT"])
-def api_renombrar_sala():
+@token_required
+@admin_required
+def api_renombrar_sala(current_user):
     try:
         data = request.get_json() or {}
         sala_actual = (data.get("sala_actual") or "").strip()
@@ -413,7 +655,9 @@ def api_renombrar_sala():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/salas/eliminar_por_nombre/<path:nombre_sala>", methods=["DELETE"])
-def api_eliminar_sala_por_nombre(nombre_sala):
+@token_required
+@admin_required
+def api_eliminar_sala_por_nombre(current_user, nombre_sala):
     try:
         nombre = (nombre_sala or "").strip()
         if not nombre:
@@ -433,7 +677,9 @@ def api_eliminar_sala_por_nombre(nombre_sala):
 # ================== INVENTARIO ==================
 
 @app.route("/inventario/<path:sala>", methods=["POST"])
-def api_registrar_material(sala):
+@token_required
+@profesor_o_admin_required
+def api_registrar_material(current_user, sala):
     data = request.json
     try:
         nuevo_material = {
@@ -441,7 +687,7 @@ def api_registrar_material(sala):
             "NOMBRE ESPECIES": data["nombre"],
             "CANTIDAD": data["cantidad"],
             "unidad": data.get("unidad", "unidad"),
-            "profesor": data.get("profesor")
+            "profesor": data.get("profesor", current_user['nombre'])
         }
         resultado = db.insertar_material_atomico(nuevo_material)
         return jsonify({"mensaje": "Material registrado", "material": resultado})
@@ -449,7 +695,9 @@ def api_registrar_material(sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/inventario/<path:sala>/asignar", methods=["POST"])
-def api_asignar_material_profesor(sala):
+@token_required
+@profesor_o_admin_required
+def api_asignar_material_profesor(current_user, sala):
     data = request.json
     try:
         nuevo_material = {
@@ -465,7 +713,9 @@ def api_asignar_material_profesor(sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/inventario/<path:sala>", methods=["DELETE"])
-def api_desligar_material(sala):
+@token_required
+@profesor_o_admin_required
+def api_desligar_material(current_user, sala):
     data = request.json
     try:
         eliminado = db.eliminar_material_atomico(sala, data["nombre"], data.get("profesor"))
@@ -477,7 +727,9 @@ def api_desligar_material(sala):
         return jsonify({"error": str(e)}), 400
 
 @app.route("/inventario/<path:sala>/desligar", methods=["DELETE"])
-def api_desligar_material_profesor(sala):
+@token_required
+@profesor_o_admin_required
+def api_desligar_material_profesor(current_user, sala):
     data = request.json
     try:
         eliminado = db.eliminar_material_atomico(sala, data["nombre"], data["profesor"])
@@ -491,7 +743,8 @@ def api_desligar_material_profesor(sala):
 # ================== CONSULTAS ==================
 
 @app.route("/inventario/todas", methods=["GET"])
-def api_todas_salas():
+@token_required
+def api_todas_salas(current_user):
     try:
         datos = db.leer_salas()
         datos_ordenados = []
@@ -520,7 +773,8 @@ def api_todas_salas():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/salas/todas", methods=["GET"])
-def get_salas():
+@token_required
+def get_salas(current_user):
     try:
         datos = db.obtener_salas()
         datos_ordenados = []
@@ -555,7 +809,8 @@ def get_salas():
         return jsonify({"error": str(e)}), 500
 
 @app.route("/inventario/<path:sala>", methods=["GET"])
-def api_ver_inventario_profesor(sala):
+@token_required
+def api_ver_inventario_profesor(current_user, sala):
     try:
         datos = db.obtener_salas_por_sala(sala)
         datos_ordenados = []
@@ -591,7 +846,8 @@ def api_ver_inventario_profesor(sala):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/inventario/id/<int:id_sala>", methods=["GET"])
-def api_ver_inventario_profesor_por_id(id_sala):
+@token_required
+def api_ver_inventario_profesor_por_id(current_user, id_sala):
     try:
         datos = db.obtener_sala_por_id(id_sala)
 
@@ -630,7 +886,8 @@ def api_ver_inventario_profesor_por_id(id_sala):
         return jsonify({"error": str(e)}), 500
 
 @app.route("/inventario/total_id", methods=["GET"])
-def api_todas_salas_con_id():
+@token_required
+def api_todas_salas_con_id(current_user):
     try:
         filas = db.obtener_salas()
 
@@ -679,7 +936,8 @@ def api_todas_salas_con_id():
 # ================== ENCARGADOS ==================
 
 @app.route('/encargados', methods=['GET'])
-def api_get_encargados():
+@token_required
+def api_get_encargados(current_user):
     try:
         datos = db.obtener_encargados()
         return jsonify(datos)
@@ -688,7 +946,9 @@ def api_get_encargados():
         return jsonify([])
 
 @app.route('/encargados/actualizar', methods=['POST'])
-def api_actualizar_encargado():
+@token_required
+@admin_required
+def api_actualizar_encargado(current_user):
     try:
         data = request.get_json() or {}
         nombre = data.get('nombre')
@@ -732,7 +992,9 @@ def parse_date(fecha_str):
     return None
 
 @app.route("/salas/cargar_masivo", methods=["POST"])
-def api_cargar_salas_masivo():
+@token_required
+@admin_required
+def api_cargar_salas_masivo(current_user):
     data = request.json
     try:
         if not isinstance(data, list):
@@ -750,7 +1012,9 @@ def api_cargar_salas_masivo():
         return jsonify({"error": f"Error al guardar salas: {str(e)}"}), 400
 
 @app.route('/materiales', methods=['POST'])
-def crear_materiales():
+@token_required
+@admin_required
+def crear_materiales(current_user):
     materiales = request.get_json()
 
     if not materiales:
@@ -762,7 +1026,9 @@ def crear_materiales():
 # ================== ADMINISTRACIÓN ==================
 
 @app.route("/usuarios/todas", methods=["GET"])
-def get_usuarios():
+@token_required
+@admin_required
+def get_usuarios(current_user):
     try:
         datos = db.obtener_usuarios()
         datos_ordenados = []
@@ -795,7 +1061,9 @@ def get_image(filename):
 # ================== HISTORIAL ==================
 
 @app.route('/historial', methods=['GET'])
-def obtener_historial():
+@token_required
+@admin_required
+def obtener_historial(current_user):
     try:
         historial = db.obtener_historial()
         normalized = []
@@ -822,12 +1090,13 @@ def obtener_historial():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/historial/registrar', methods=['POST'])
-def registrar_historial():
+@token_required
+def registrar_historial(current_user):
     try:
         data = request.get_json()
         accion = data.get('accion')
-        usuario_id = data.get('usuario_id')
-        usuario_nombre = data.get('usuario_nombre')
+        usuario_id = data.get('usuario_id', current_user['id'])
+        usuario_nombre = data.get('usuario_nombre', current_user['nombre'])
         sala = data.get('sala')
         material_id = data.get('material_id')
         material_nombre = data.get('material_nombre')
@@ -843,7 +1112,9 @@ def registrar_historial():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/historial/exportar/excel', methods=['GET'])
-def exportar_historial_excel():
+@token_required
+@admin_required
+def exportar_historial_excel(current_user):
     try:
         historial = db.obtener_historial()
         
@@ -891,12 +1162,16 @@ def exportar_historial_excel():
 # ================== PRÉSTAMOS ==================
 
 @app.route("/api/prestamos", methods=["POST"])
-def api_crear_prestamo():
+@token_required
+def api_crear_prestamo(current_user):
     data = request.json
     try:
         # Verificar que se envíe el ID del bibliotecario, no el nombre
         if not data.get("usuario_id_bibliotecario"):
-            return jsonify({"error": "Se requiere ID del bibliotecario"}), 400
+            data["usuario_id_bibliotecario"] = current_user['id']
+        
+        if not data.get("usuario_nombre_bibliotecario"):
+            data["usuario_nombre_bibliotecario"] = current_user['nombre']
         
         # Obtener lock para esta sala específica para evitar condiciones de carrera
         lock_key = f"sala_{data['sala_item_id']}"
@@ -915,8 +1190,8 @@ def api_crear_prestamo():
                 nombre=data["prestatario_nombre"],
                 contacto=data.get("prestatario_contacto"),
                 fecha_devolucion=data["fecha_devolucion_esperada"],
-                bibliotecario_id=data["usuario_id_bibliotecario"],  # DEBE SER ID, no nombre
-                bibliotecario_nombre=data.get("usuario_nombre_bibliotecario", "")
+                bibliotecario_id=data["usuario_id_bibliotecario"],
+                bibliotecario_nombre=data.get("usuario_nombre_bibliotecario", current_user['nombre'])
             )
             
             if resultado.get("error"):
@@ -929,7 +1204,8 @@ def api_crear_prestamo():
         return jsonify({"error": str(e)}), 400
 
 @app.route("/api/prestamos/activos", methods=["GET"])
-def api_obtener_prestamos_activos():
+@token_required
+def api_obtener_prestamos_activos(current_user):
     try:
         prestamos = db.obtener_prestamos_activos()
         for p in prestamos:
@@ -940,11 +1216,13 @@ def api_obtener_prestamos_activos():
     except Exception as e:
         print(f"Error obteniendo préstamos: {e}")
         return jsonify({"error": str(e)}), 500
+    
 
 @app.route("/api/prestamos/<int:prestamo_id>/devolver", methods=["POST"])
-def api_devolver_prestamo(prestamo_id):
+@token_required
+def api_devolver_prestamo(current_user, prestamo_id):
     try:
-        # Obtener el préstamo primero para saber la sala y el bibliotecario
+        # Obtener el préstamo primero
         prestamo = db.obtener_prestamo_por_id(prestamo_id)
         if not prestamo:
             return jsonify({"error": "Préstamo no encontrado"}), 404
@@ -956,17 +1234,35 @@ def api_devolver_prestamo(prestamo_id):
         lock = get_operation_lock(lock_key)
         
         with lock:
-            # Marcar préstamo como devuelto y obtener responsable
+            # Marcar préstamo como devuelto
             resultado = db.marcar_prestamo_devuelto_atomico(prestamo_id)
             if not resultado.get("prestamo"):
                 return jsonify({"error": "No se pudo marcar el préstamo como devuelto"}), 500
             
-            # Devolver el stock usando el ID del bibliotecario como responsable
-            responsable_id = resultado.get("responsable_id")
+            # Devolver el stock
+            responsable_id = resultado.get("responsable_id", current_user['id'])
             db.modificar_cantidad_sala(
                 prestamo["sala_item_id"], 
                 abs(int(prestamo["cantidad_prestada"])),
                 responsable_actualizacion=responsable_id
+            )
+
+            # Obtenemos nombres para el detalle
+            sala_info = db.obtener_sala_por_id(prestamo['sala_item_id'])
+            nombre_sala = sala_info.get('sala', 'Sala desconocida') if sala_info else 'Sala desconocida'
+            
+            # Buscamos el nombre del material (un poco rebuscado pero seguro)
+            mat_info = db.obtener_material_por_id(sala_info.get('id_material')) if sala_info else None
+            nombre_material = mat_info.get('nombre_especies', 'Material') if mat_info else 'Material'
+
+            db.registrar_en_historial(
+                accion="devolucion_prestamo",
+                usuario_id=current_user['id'],
+                usuario_nombre=current_user['nombre'],
+                sala=nombre_sala,
+                material_id=sala_info.get('id_material'),
+                material_nombre=nombre_material,
+                detalles=f"Devolución de préstamo externo de {prestamo.get('prestatario_nombre')}"
             )
         
         return jsonify({"mensaje": "Material devuelto correctamente"}), 200
@@ -978,13 +1274,30 @@ def api_devolver_prestamo(prestamo_id):
 # ================== UTILIDADES ==================
 
 @app.route("/admin/sincronizar-secuencias", methods=["POST"])
-def sincronizar_secuencias():
+@token_required
+@admin_required
+def sincronizar_secuencias(current_user):
     """Endpoint para sincronizar manualmente las secuencias"""
     try:
         db.sincronizar_secuencias()
         return jsonify({"mensaje": "Secuencias sincronizadas correctamente"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+# ================== RUTAS PÚBLICAS (sin autenticación) ==================
+
+@app.route("/", methods=["GET"])
+def index():
+    return jsonify({"mensaje": "API de Gestión de Inventario", "status": "online"})
+
+@app.route("/health", methods=["GET"])
+def health_check():
+    try:
+        # Intentar conectar a la base de datos
+        db.obtener_encargados()
+        return jsonify({"status": "healthy", "database": "connected"})
+    except Exception as e:
+        return jsonify({"status": "unhealthy", "database": "disconnected", "error": str(e)}), 500
 
 # Ejecutar aplicación
 if __name__ == "__main__":

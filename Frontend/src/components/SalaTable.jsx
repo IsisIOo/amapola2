@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { apiFetch, apiUrl } from "../api";
 import { IoClose } from "react-icons/io5";
 import "./SalaTable.css";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function SalaTable({ 
   salas = [], 
@@ -12,6 +12,8 @@ export default function SalaTable({
   onSalaActualizada,
   onMaterialEliminado 
 }) {
+  // Usar el hook de API
+  const { salas: salasApi, historial: historialApi, inventario: inventarioApi, usuarios: usuariosApi, materiales: materialesApi, encargados: encargadosApi, prestamos: prestamosApi } = useApi();
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTransferVisible, setModalTransferVisible] = useState(false);
   const [modalEditVisible, setModalEditVisible] = useState(false);
@@ -121,10 +123,7 @@ export default function SalaTable({
     const user = JSON.parse(sessionStorage.getItem("user"));
     
     try {
-      await apiFetch("/historial/registrar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await historialApi.registrar({
           accion: accion,
           usuario_id: user?.id,
           usuario_nombre: user?.nombre,
@@ -132,7 +131,6 @@ export default function SalaTable({
           material_id: detallesExtra.material_id,
           material_nombre: detallesExtra.material_nombre,
           detalles: detallesExtra.detalles
-        })
       });
     } catch (error) {
       console.error("Error registrando en historial:", error);
@@ -326,8 +324,7 @@ export default function SalaTable({
 
   // Cargar salas disponibles para transferir
   useEffect(() => {
-    apiFetch("/salas/todas")
-      .then((res) => res.json())
+    salasApi.listar()
       .then((data) => {
         const arr = Array.isArray(data) ? data : [];
         const seen = new Set();
@@ -351,8 +348,7 @@ export default function SalaTable({
 
   // Cargar usuarios para edición
   useEffect(() => {
-    apiFetch("/usuarios")
-      .then((res) => res.json())
+    usuariosApi.listar()
       .then((data) => Array.isArray(data) && setUsuarios(data))
       .catch(() => setUsuarios([]));
   }, []);
@@ -361,11 +357,7 @@ export default function SalaTable({
   useEffect(() => {
     let cancelled = false;
     const load = () => {
-      apiFetch("/encargados")
-        .then(res => {
-          if (!res.ok) throw new Error('no encontrado');
-          return res.json();
-        })
+      encargadosApi.obtener()
         .then(data => {
           if (cancelled) return;
           if (!Array.isArray(data)) return setEncargadosMap({});
@@ -379,7 +371,6 @@ export default function SalaTable({
           if (!cancelled) setEncargadosMap({});
         });
     };
-
     load();
 
     // Re-cargar si se detecta un evento de actualización global
@@ -418,8 +409,7 @@ export default function SalaTable({
 
   // Cargar materiales disponibles
   useEffect(() => {
-    apiFetch("/materiales")
-      .then((res) => res.json())
+    materialesApi.listar()
       .then((data) => {
         if (Array.isArray(data)) {
           setMaterialesDisponibles(data);
@@ -445,22 +435,25 @@ export default function SalaTable({
 
     try {
       const usuarioActual = JSON.parse(sessionStorage.getItem("user")) || {};
-      const res = await fetch(
-        apiUrl(`/salas/editar/${filaSeleccionada.id}`),
+      const data = await salasApi.editar(
+        filaSeleccionada.id,
         {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
             motivo_cambio: motivoCambio,
             fecha_cambio: fechaISO,
             lugar_cambio: lugarCambio,
             fecha_ultima_modificacion: fechaISO,
             responsable_actualizacion: usuarioActual.id || null,
-          }),
         }
       );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "No se pudo transferir");
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.sala) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
       
       // Registrar en historial
       await registrarEnHistorial("transferir_material", {
@@ -530,19 +523,20 @@ export default function SalaTable({
 
       // Añadir responsable de actualización (usuario actual de la sesión)
       const usuarioActual = JSON.parse(sessionStorage.getItem("user")) || {};
-  datosEnvio.responsable_actualizacion = usuarioActual.id || null;
+      datosEnvio.responsable_actualizacion = usuarioActual.id || null;
 
-      const res = await fetch(
-        apiUrl(`/salas/editar_material/${editForm.id}`),
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(datosEnvio),
-        }
+      const data = await salasApi.editarMaterialEnSala(
+        editForm.id, datosEnvio
       );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "No se pudo editar");
-
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.material) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
       // Registrar en historial
       await registrarEnHistorial("editar_material", {
         sala: editForm.sala,
@@ -582,15 +576,17 @@ export default function SalaTable({
 
     try {
       const user = JSON.parse(sessionStorage.getItem("user")) || {};
-      const res = await fetch(apiUrl(`/salas/eliminar_material/${fila.id}`), {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ usuario_id: user?.id || null })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return alert(data?.error || "No se pudo eliminar");
+      
+      const data = await salasApi.eliminarMaterialEnSala(fila.id, user.id || null);
+      
+      if (data.error || (data.mensaje && data.mensaje.toLowerCase().includes("error"))) {
+        throw new Error(data.error || data.mensaje || "No se pudo dar de baja el material");
+      }
+        
+      if (!data.mensaje || !data.sala) {
+        console.warn("Estructura inesperada:", data);
+      }
 
-      // Registrar en historial
       await registrarEnHistorial("dar_baja", {
         sala: fila.sala,
         material_id: fila.id_material,
@@ -604,9 +600,11 @@ export default function SalaTable({
       
       setModalVisible(false);
       setModalBajaVisible(false);
+      
+
     } catch (err) {
       console.error("Error eliminando material en sala:", err);
-      alert("Error eliminando");
+      alert(err.message || "Ocurrió un error al intentar dar de baja el material.");
     }
   };
 
@@ -622,10 +620,7 @@ export default function SalaTable({
     }
 
     try {
-      const res = await fetch(apiUrl("/salas/crear"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await salasApi.crear({
           sala: crearForm.sala,
           fecha_incorporacion: fechaISO,
           responsable_incorporacion: user?.nombre || "Usuario",
@@ -643,11 +638,16 @@ export default function SalaTable({
           lugar_cambio: null,
           responsable_actualizacion: crearForm.responsable_actualizacion?.id || user?.id || null,
           fecha_ultima_modificacion: fechaISO
-        }),
       });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "No se pudo crear la sala");
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.sala) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
 
       // Registrar en historial
       await registrarEnHistorial("crear_sala", {
@@ -676,11 +676,8 @@ export default function SalaTable({
       try {
         const encargadoId = crearForm.responsable_actualizacion?.id ?? crearForm.responsable_actualizacion ?? user?.id ?? null;
         if (encargadoId != null) {
-          await apiFetch('/encargados/actualizar', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre: crearForm.sala, encargado_id: Number(encargadoId) })
-          }).catch(err => console.error('Error actualizando encargados tras crear sala:', err));
+          await encargadosApi.actualizar(crearForm.sala, Number(encargadoId))
+          .catch(err => console.error('Error actualizando encargados tras crear sala:', err));
           try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){}
         }
       } catch (e) {
@@ -752,14 +749,16 @@ export default function SalaTable({
         }
       });
 
-      const res = await fetch(apiUrl("/salas/crear"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(datosEnvio),
-      });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "No se pudo asignar el material");
+      const data = await salasApi.crear(datosEnvio);
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.sala) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
 
       // Registrar en historial
       await registrarEnHistorial("asignar_material", {
@@ -815,10 +814,7 @@ export default function SalaTable({
     const materialNombre = resolveNombreMaterial(filaSeleccionada);
 
     try {
-        const res = await apiFetch("/api/prestamos", { 
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+        const data = await prestamosApi.crear({
                 sala_item_id: filaSeleccionada.id,
                 cantidad_prestada: parseInt(prestamoForm.cantidad, 10),
                 prestatario_nombre: prestamoForm.nombre,
@@ -830,11 +826,16 @@ export default function SalaTable({
                 sala_nombre: filaSeleccionada.sala,
                 material_id: filaSeleccionada.id_material,
                 material_nombre: materialNombre,
-            }),
         });
-
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "No se pudo registrar el préstamo");
+        if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+          throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+        }
+        
+        // También puedes verificar que tenga la estructura esperada
+        if (!data.mensaje || !data.prestamo) {
+          console.warn("Estructura inesperada:", data);
+          // No lances error si la operación fue exitosa aunque la estructura sea diferente
+        }
         alert("Préstamo registrado exitosamente.");
         setModalPrestamoVisible(false);
         onSalaActualizada();

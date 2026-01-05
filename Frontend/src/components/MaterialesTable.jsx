@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { apiFetch, apiUrl } from "../api";
 import { IoClose } from "react-icons/io5";
 import CrearMaterialModal from "./CrearMaterialModal";
 import "./MaterialesTable.css";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado }) {
   const getVal = (obj, keys) => {
@@ -18,6 +18,8 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     getVal(item, ["nombre_especies", "NOMBRE ESPECIES"]) ||
     getVal(item, ["descripcion_especies", "descripcion_material", "DESCRIPCIÓN MATERIAL"]) ||
     "Sin descripción";
+
+  const { materiales: materialesApi, historial: historialApi } = useApi();
 
   const [filtroNombre, setFiltroNombre] = useState("");
 
@@ -135,22 +137,23 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
     setEditSaving(true);
     try {
-      const res = await fetch(apiUrl(`/materiales/${editMaterialId}`), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre_especies: nuevoTrim })
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Error al editar material');
+      const body = await materialesApi.editar(editMaterialId, nuevoTrim);
+      console.log('consolelog 26:', body);
+      if (body.error || body.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(body.error || body.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!body.mensaje || !body.material) {
+        console.warn("Estructura inesperada:", body);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
       try { window.dispatchEvent(new Event('materiales:changed')); } catch(_){ }
       try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: 'Material editado correctamente' } })); } catch(_) {}
       // Historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await apiFetch('/historial/registrar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        await historialApi.registrar({
             accion: 'editar_material',
             usuario_id: user?.id || null,
             usuario_nombre: user?.nombre || null,
@@ -158,7 +161,6 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
             material_id: body?.id || editMaterialId,
             material_nombre: body?.nombre_especies || nuevoTrim,
             detalles: `Renombrado de '${originalName}' a '${nuevoTrim}'`
-          })
         });
       } catch (e) { /* ignore */ }
       onMaterialActualizado && onMaterialActualizado();
@@ -190,19 +192,19 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
     setCreando(true);
     try {
-      const res = await fetch(apiUrl("/materiales/crear"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre_especies: nombre })
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "Error creando material");
+      const body = await materialesApi.crear(nombre);
+      if (body.error || body.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(body.error || body.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!body.mensaje || !body.material) {
+        console.warn("Estructura inesperada:", body);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
       }
 
       // Leer respuesta creada
-      const created = await res.json().catch(() => ({}));
+      const created = await body;
 
       // Éxito: limpiar y notificar al padre para recargar datos
       setNuevoNombre("");
@@ -211,10 +213,7 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       // Registrar en historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await apiFetch('/historial/registrar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        await historialApi.registrar({
             accion: 'crear_material',
             usuario_id: user?.id || null,
             usuario_nombre: user?.nombre || null,
@@ -222,7 +221,6 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
             material_id: created?.id || null,
             material_nombre: nombre,
             detalles: `Creado en catálogo`
-          })
         });
       } catch (e) { /* ignore */ }
       onMaterialActualizado && onMaterialActualizado();
@@ -264,19 +262,23 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
     }
 
     try {
-      const res = await fetch(apiUrl(`/materiales/${matId}`), { method: 'DELETE' });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Error al eliminar material');
+      const body = await materialesApi.eliminar(matId); 
+      if (body.error || body.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(body.error || body.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!body.mensaje || !body.registros_salas_eliminados) {
+        console.warn("Estructura inesperada:", body);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
       const count = body?.registros_salas_eliminados ?? 0;
       try { window.dispatchEvent(new Event('materiales:changed')); } catch(_){ }
       try { window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: `Material eliminado (registros en salas borrados: ${count})` } })); } catch(_) {}
       // Registrar en historial
       try {
         const user = JSON.parse(sessionStorage.getItem('user') || '{}');
-        await apiFetch('/historial/registrar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        await historialApi.registrar({
             accion: 'eliminar_material',
             usuario_id: user?.id || null,
             usuario_nombre: user?.nombre || null,
@@ -284,7 +286,6 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
             material_id: matId,
             material_nombre: oldName,
             detalles: 'Eliminado del catálogo'
-          })
         });
       } catch (e) { /* ignore */ }
       onMaterialActualizado && onMaterialActualizado();

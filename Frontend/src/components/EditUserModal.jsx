@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { apiFetch, apiUrl } from "../api";
 import { FiEye, FiEyeOff } from "react-icons/fi";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function EditUserModal({ user, onClose, onSaved }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -15,6 +15,8 @@ export default function EditUserModal({ user, onClose, onSaved }) {
   const esNuevo = !user?.email;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const { usuarios: usuariosApi } = useApi();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -41,22 +43,22 @@ export default function EditUserModal({ user, onClose, onSaved }) {
         // Comportamiento por defecto: el modal realiza la petición al backend
         let res;
         if (esNuevo) {
-          res = await apiFetch("/usuarios", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(form),
-          });
+          res = await usuariosApi.crear(form);
         } else {
-          res = await fetch(apiUrl(`/usuarios/${encodeURIComponent(form.email)}`), {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(form),
-          });
-        }
-        if (!res.ok) throw new Error(esNuevo ? "No se pudo crear el usuario" : "No se pudo guardar");
+          res = await usuariosApi.editar(form.email, form);
+        } 
+      }
+      if (res.error || res.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(res.error || res.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!res.mensaje || !res.usuario) {
+        console.warn("Estructura inesperada:", res);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
         onSaved?.(form);
         onClose();
-      }
     } catch (e) {
       setError(e.message || (esNuevo ? "Error al crear usuario" : "Error al guardar"));
     } finally {

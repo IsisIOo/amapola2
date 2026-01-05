@@ -22,6 +22,5 @@ COPY . .
 # Puerto donde la app Flask escucha
 EXPOSE 5000
 
-# Comando por defecto para ejecutar la app con gunicorn en el puerto asignado por Render
-# Cambiamos a la carpeta Backend y usamos el módulo wsgi para evitar ambigüedad
-CMD sh -lc "cd Backend && gunicorn -w 3 -b 0.0.0.0:${PORT:-5000} wsgi:app"
+# Comando por defecto para ejecutar la app
+CMD ["python", "Backend.py"]

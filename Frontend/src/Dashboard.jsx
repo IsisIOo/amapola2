@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { apiFetch, apiUrl } from "./api";
 import Sidebar from "./components/Sidebar";
 import MaterialesTable from "./components/MaterialesTable";
 import NuevoInventario from "./components/nuevo-inventario";
@@ -12,13 +11,17 @@ import EditUserModal from "./components/EditUserModal";
 import PrestamosActivos from "./components/PrestamosActivos";
 import ToastProvider from "./components/ToastProvider";
 import { useUi } from "./context/UiContext";
+import { useApi } from "./hooks/useApi"; // Importar el hook
 import "./Dashboard.css";
 
 function Dashboard({ onUserUpdate }) {
   const [inventario, setInventario] = useState([]);
   const [salas, setSalas] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
-  // Obtener usuario actual
+  
+  // Usar el hook de API
+  const { inventario: inventarioApi, salas: salasApi, usuarios: usuariosApi, materiales: materialesApi, historial: historialApi } = useApi();
+  
   const user = JSON.parse(sessionStorage.getItem("user"));
   
   // Determinar vista inicial basada en el perfil del usuario
@@ -45,9 +48,8 @@ function Dashboard({ onUserUpdate }) {
   // Cargar catálogo completo de materiales (desde tabla 'materiales')
   const cargarTodosLosMateriales = async () => {
     try {
-      const response = await apiFetch("/materiales");
-      if (response.ok) {
-        const materiales = await response.json();
+      const materiales = await materialesApi.listar();
+      if (Array.isArray(materiales)) {
         // materiales es un array de objetos {id, nombre_especies}
         const map = {};
         materiales.forEach(material => {
@@ -69,11 +71,10 @@ function Dashboard({ onUserUpdate }) {
   // Función para cargar el mapa de usuarios
   const cargarMapaUsuarios = async () => {
     try {
-      const response = await apiFetch("/usuarios/todas");
-      if (response.ok) {
-        const usuarios = await response.json();
+      const usuario = await usuariosApi.listar();
+      if (Array.isArray(usuario)) {
         const map = {};
-        usuarios.forEach(usuario => {
+        usuario.forEach(usuario => {
           if (usuario.id) {
             map[usuario.id] = usuario.nombre || "Sin nombre";
           }
@@ -91,7 +92,7 @@ function Dashboard({ onUserUpdate }) {
   // Función para recargar el inventario
   const recargarInventario = async () => {
     try {
-      const inventarioData = await apiFetch("/inventario/total_id").then(res => res.json());
+      const inventarioData = await inventarioApi.obtenerCompleto();
       if (Array.isArray(inventarioData)) {
         setInventario(inventarioData);
       }
@@ -103,7 +104,7 @@ function Dashboard({ onUserUpdate }) {
   // Función para recargar salas
   const recargarSalas = async () => {
     try {
-      const salasData = await apiFetch("/salas/todas").then(res => res.json());
+      const salasData = await salasApi.listar();
       if (Array.isArray(salasData)) {
         // Ordenar las salas por nombre antes de guardarlas en el estado
         const sorted = [...salasData].sort((a, b) => {
@@ -122,7 +123,7 @@ function Dashboard({ onUserUpdate }) {
   // Recarga rápida solo del listado de usuarios (sin bloquear toda la app)
   const recargarUsuariosRapido = async () => {
     try {
-      const usuariosData = await apiFetch("/usuarios").then(res => res.json());
+      const usuariosData = await usuariosApi.listar();
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
     } catch (err) {
       console.error("Error usuarios:", err);
@@ -136,9 +137,9 @@ function Dashboard({ onUserUpdate }) {
       const [materialesMap, usuariosMap, inventarioData, salasData, usuariosData] = await Promise.all([
         cargarTodosLosMateriales(),
         cargarMapaUsuarios(),
-        apiFetch("/inventario/total_id").then(res => res.json()),
-        apiFetch("/salas/todas").then(res => res.json()),
-        apiFetch("/usuarios").then(res => res.json())
+        inventarioApi.obtenerCompleto(),
+        salasApi.listar(),
+        usuariosApi.listar()
       ]);
 
       if (Array.isArray(inventarioData)) setInventario(inventarioData);
@@ -214,10 +215,7 @@ function Dashboard({ onUserUpdate }) {
 
       // Usar encodeURI en lugar de encodeURIComponent para preservar '/' en el path (Flask <path:>)
       const safeName = encodeURI(salaRaw);
-      const response = await fetch(
-        apiUrl(`/inventario/${safeName}`)
-      );
-      const data = await response.json();
+      const data = await salasApi.obtenerInventarioPorSala(salaRaw);
       setSalaSeleccionada(Array.isArray(data) ? data : []);
       
       if (nombreSala) {
@@ -264,8 +262,7 @@ function Dashboard({ onUserUpdate }) {
     }
 
     // Recargar usuarios
-    apiFetch("/usuarios")
-      .then((res) => res.json())
+    usuariosApi.listar()
       .then((data) => Array.isArray(data) && setUsuarios(data))
       .catch((err) => console.error("Error usuarios:", err));
   };
@@ -431,13 +428,16 @@ function Dashboard({ onUserUpdate }) {
               onClose={() => setShowCreateUser(false)}
               onSaved={async (nuevoUsuario) => {
                 try {
-                  const res = await apiFetch("/usuarios", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(nuevoUsuario),
-                  });
-                  if (!res.ok) throw new Error("No se pudo crear el usuario");
-                  const creado = await res.json().catch(() => ({}));
+                  const creado = await usuariosApi.crear(nuevoUsuario);
+                  if (creado.error || creado.mensaje?.toLowerCase().includes("error")) {
+                    throw new Error(creado.error || creado.mensaje || "No se pudo registrar el préstamo");
+                  }
+                  
+                  // También puedes verificar que tenga la estructura esperada
+                  if (!creado.mensaje || !creado.usuario) {
+                    console.warn("Estructura inesperada:", creado);
+                    // No lances error si la operación fue exitosa aunque la estructura sea diferente
+                  }
                   setShowCreateUser(false);
                   // Actualizar listado local sin recargar toda la app
                   if (creado && (creado.email || creado.id)) {
@@ -458,18 +458,14 @@ function Dashboard({ onUserUpdate }) {
                   // Registrar en historial (usar usuario que realiza la acción desde sessionStorage)
                   try {
                     const actor = JSON.parse(sessionStorage.getItem('user')) || {};
-                    await apiFetch('/historial/registrar', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        accion: 'crear_usuario',
-                        usuario_id: actor.id || 0,
-                        usuario_nombre: actor.nombre || actor.email || 'Desconocido',
-                        sala: null,
-                        material_id: null,
-                        material_nombre: null,
-                        detalles: `Usuario creado: ${nuevoUsuario.email}`
-                      })
+                    await historialApi.registrar({
+                      accion: 'crear_usuario',
+                      usuario_id: actor.id || 0,
+                      usuario_nombre: actor.nombre || actor.email || 'Desconocido',
+                      sala: null,
+                      material_id: null,
+                      material_nombre: null,
+                      detalles: `Usuario creado: ${nuevoUsuario.email}`
                     });
                     try { window.dispatchEvent(new Event('historial:changed')); } catch(_) {}
                   } catch (err) { console.warn('No se pudo registrar historial crear_usuario', err); }

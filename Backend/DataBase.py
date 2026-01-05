@@ -5,40 +5,19 @@ import os
 from dotenv import load_dotenv
 from contextlib import contextmanager
 import time
+import bcrypt
 
 # Cargar variables de entorno desde el archivo .env
 load_dotenv()
 
 # Configurar conexión a PostgreSQL
 def get_connection():
-    """Obtiene una conexión a PostgreSQL usando env vars comunes en Render.
-
-    Prioridad:
-    1. Usar `DATABASE_URL` si existe (agregando sslmode=require si no está).
-    2. Usar variables específicas: DB_* o PG_*.
-    """
-    dsn = os.getenv("DATABASE_URL")
-    if dsn:
-        # Asegurar SSL en Render
-        if "sslmode=" not in dsn:
-            sep = "&" if "?" in dsn else "?"
-            dsn = f"{dsn}{sep}sslmode=require"
-        return psycopg2.connect(dsn)
-
-    database = os.getenv("DB_NAME") or os.getenv("PGDATABASE")
-    user = os.getenv("DB_USER") or os.getenv("PGUSER")
-    password = os.getenv("DB_PASSWORD") or os.getenv("PGPASSWORD")
-    host = os.getenv("DB_HOST") or os.getenv("PGHOST")
-    port = os.getenv("DB_PORT") or os.getenv("PGPORT")
-    sslmode = os.getenv("DB_SSLMODE", "require")
-
     return psycopg2.connect(
-        database=database,
-        user=user,
-        password=password,
-        host=host,
-        port=port,
-        sslmode=sslmode
+        database=os.getenv("DB_NAME"),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        host=os.getenv("DB_HOST"),
+        port=os.getenv("DB_PORT")
     )
 
 @contextmanager
@@ -124,10 +103,85 @@ def leer_usuarios():
         rows = cur.fetchall()
         return [dict(r) for r in rows]
 
+def hash_contrasena(contrasena):
+    """Genera hash de contraseña usando bcrypt"""
+    if not contrasena:
+        return None
+    salt = bcrypt.gensalt()
+    return bcrypt.hashpw(contrasena.encode('utf-8'), salt).decode('utf-8')
+
+def verificar_contrasena(contrasena_plana, contrasena_hash):
+    """Verifica si la contraseña coincide con el hash (maneja texto plano y bcrypt)"""
+    
+    if not contrasena_hash or not contrasena_plana:
+        return False
+    
+    try:
+        # Convertir a string seguro
+        hash_str = str(contrasena_hash)
+        
+        # Si parece hash bcrypt (comienza con $2b$)
+        if hash_str.startswith('$2b$'):
+            
+            try:
+                resultado = bcrypt.checkpw(
+                    contrasena_plana.encode('utf-8'), 
+                    hash_str.encode('utf-8')
+                )
+                
+                return resultado
+            except Exception as bcrypt_err:
+                return False
+        else:  
+            resultado = hash_str == contrasena_plana
+            
+            return resultado
+            
+    except Exception as e:
+        return False
+
+# DataBase.py - Verifica esta función
 def obtener_usuario_por_credenciales(email, contrasena):
+    """Verifica credenciales del usuario usando verificar_contrasena"""
+    
+    conn = get_connection()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+            # Obtener usuario
+            cur.execute("""
+                SELECT id, nombre, email, perfil, contrasena 
+                FROM usuarios 
+                WHERE email = %s
+            """, (email,))
+            
+            user = cur.fetchone()
+            
+            if user:
+                # Usar verificar_contrasena que maneja texto plano y bcrypt
+                if verificar_contrasena(contrasena, user['contrasena']):
+                    return {
+                        "id": user["id"],
+                        "nombre": user["nombre"],
+                        "email": user["email"],
+                        "perfil": user["perfil"]
+                    }
+                else:
+                    return None
+            else:
+                return None
+                
+    except Exception as e:
+        return None
+    finally:
+        conn.close()
+
+def obtener_usuario_por_id(user_id):
+    """Obtiene usuario por ID"""
     with get_cursor() as cur:
-        cur.execute("SELECT id, nombre, email, perfil FROM usuarios WHERE email=%s AND contrasena=%s;", 
-                   (email, contrasena))
+        cur.execute(
+            "SELECT id, nombre, email, perfil FROM usuarios WHERE id = %s;", 
+            (user_id,)
+        )
         row = cur.fetchone()
         return dict(row) if row else None
 
@@ -139,6 +193,7 @@ def insertar_usuario(usuario):
     with get_cursor() as cur:
         nombre = (usuario.get("nombre") or "").strip()
         email = (usuario.get("email") or "").strip()
+        contrasena_plana = usuario.get("contrasena", "")
 
         # Validaciones de unicidad (case-insensitive)
         cur.execute("SELECT 1 FROM usuarios WHERE LOWER(email) = LOWER(%s) LIMIT 1;", (email,))
@@ -149,15 +204,164 @@ def insertar_usuario(usuario):
         if cur.fetchone():
             raise ValueError("Ya existe un usuario con ese nombre")
 
+        # Hash de la contraseña
+        contrasena_hash = hash_contrasena(contrasena_plana) if contrasena_plana else None
+
         # Obtener próximo ID sincronizado
         next_id = obtener_proximo_id_sincronizado('usuarios', cur)
         
         cur.execute(
-            "INSERT INTO usuarios (id, nombre, email, perfil, contrasena) VALUES (%s, %s, %s, %s, %s) RETURNING *",
-            (next_id, nombre, email, usuario["perfil"], usuario.get("contrasena", ""))
+            "INSERT INTO usuarios (id, nombre, email, perfil, contrasena) VALUES (%s, %s, %s, %s, %s) RETURNING id, nombre, email, perfil;",
+            (next_id, nombre, email, usuario["perfil"], contrasena_hash)
         )
         row = cur.fetchone()
         return dict(row)
+    
+def actualizar_usuario(email, data):
+    with get_cursor() as cur:
+        # Obtener usuario actual primero
+        cur.execute("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(%s);", (email,))
+        usuario_actual = cur.fetchone()
+        
+        if not usuario_actual:
+            return None
+        
+        # Validar unicidad de nombre si viene
+        nuevo_nombre = data.get("nombre")
+        if nuevo_nombre and str(nuevo_nombre).strip():
+            cur.execute(
+                """
+                SELECT 1 FROM usuarios
+                WHERE LOWER(nombre) = LOWER(%s)
+                  AND LOWER(email) <> LOWER(%s)
+                LIMIT 1;
+                """,
+                (str(nuevo_nombre).strip(), email)
+            )
+            if cur.fetchone():
+                raise ValueError("Ya existe un usuario con ese nombre")
+        
+        # Preparar datos para actualizar
+        nombre = data.get("nombre", usuario_actual["nombre"])
+        perfil = data.get("perfil", usuario_actual["perfil"])
+        nueva_contrasena = data.get("contrasena")
+        
+        # Si hay nueva contraseña, hacer hash
+        contrasena_hash = None
+        if nueva_contrasena:
+            contrasena_hash = hash_contrasena(nueva_contrasena)
+        
+        if contrasena_hash:
+            cur.execute(
+                "UPDATE usuarios SET nombre=%s, perfil=%s, contrasena=%s WHERE LOWER(email)=LOWER(%s) RETURNING id, nombre, email, perfil;",
+                (nombre, perfil, contrasena_hash, email)
+            )
+        else:
+            cur.execute(
+                "UPDATE usuarios SET nombre=%s, perfil=%s WHERE LOWER(email)=LOWER(%s) RETURNING id, nombre, email, perfil;",
+                (nombre, perfil, email)
+            )
+        
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+# database.py - Busca la función cambiar_contrasena_usuario y asegúrate de que tenga esto:
+
+@with_retry(max_retries=3)
+def cambiar_contrasena_usuario(email, contrasena_actual, nueva_contrasena):
+    """Cambia la contraseña del usuario verificando la actual"""
+    with get_cursor() as cur:
+        # Obtener usuario y contraseña actual
+        cur.execute(
+            "SELECT id, contrasena, nombre FROM usuarios WHERE LOWER(email) = LOWER(%s);", 
+            (email,)
+        )
+        usuario = cur.fetchone()
+        
+        if not usuario:
+            return {"error": "Usuario no encontrado"}
+        
+        # Verificar contraseña actual
+        if not verificar_contrasena(contrasena_actual, usuario["contrasena"]):
+            return {"error": "Contraseña actual incorrecta"}
+        
+        # Validar que la nueva contraseña no sea igual a la anterior
+        if verificar_contrasena(nueva_contrasena, usuario["contrasena"]):
+            return {"error": "La nueva contraseña no puede ser igual a la actual"}
+        
+        # Validar longitud mínima
+        if len(nueva_contrasena) < 6:
+            return {"error": "La contraseña debe tener al menos 6 caracteres"}
+        
+        # Hash de nueva contraseña
+        nueva_contrasena_hash = hash_contrasena(nueva_contrasena)
+        
+        # Actualizar contraseña
+        cur.execute(
+                "UPDATE usuarios SET contrasena = %s WHERE id = %s RETURNING id, nombre, email;",
+                (nueva_contrasena_hash, usuario["id"])
+            )
+        
+        actualizado = cur.fetchone()
+        
+        if actualizado:
+            # Registrar en historial
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO historial (accion, usuario_id, usuario_nombre, detalles)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    ("cambio_contrasena", usuario["id"], usuario["nombre"], "Usuario cambió su contraseña")
+                )
+            except Exception as e:
+                print(f"Advertencia: Error registrando cambio de contraseña en historial: {e}")
+            
+            return {"success": True, "mensaje": "Contraseña actualizada exitosamente"}
+        
+        return {"error": "No se pudo actualizar la contraseña"}
+
+@with_retry(max_retries=3)
+def reset_contrasena_por_admin(email_usuario, nueva_contrasena):
+    """Resetea la contraseña de un usuario (solo admin)"""
+    with get_cursor() as cur:
+        # Verificar que el usuario existe
+        cur.execute(
+            "SELECT id, nombre FROM usuarios WHERE LOWER(email) = LOWER(%s);", 
+            (email_usuario,)
+        )
+        usuario = cur.fetchone()
+        
+        if not usuario:
+            return {"error": "Usuario no encontrado"}
+        
+        # Hash de nueva contraseña
+        nueva_contrasena_hash = hash_contrasena(nueva_contrasena)
+        
+        # Actualizar contraseña
+        cur.execute(
+            "UPDATE usuarios SET contrasena = %s WHERE id = %s RETURNING id, nombre, email;",
+            (nueva_contrasena_hash, usuario["id"])
+        )
+        
+        actualizado = cur.fetchone()
+        
+        if actualizado:
+            # Registrar en historial
+            try:
+                cur.execute(
+                    """
+                    INSERT INTO historial (accion, usuario_id, usuario_nombre, detalles)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    ("reset_contrasena", usuario["id"], usuario["nombre"], "Administrador reseteó la contraseña")
+                )
+            except Exception as e:
+                print(f"Advertencia: Error registrando reset de contraseña en historial: {e}")
+            
+            return {"success": True, "mensaje": "Contraseña reseteada exitosamente"}
+        
+        return {"error": "No se pudo resetear la contraseña"}
 
 def actualizar_usuario(email, data):
     with get_cursor() as cur:
@@ -335,11 +539,6 @@ def actualizar_sala_por_id(id_sala, motivo_cambio=None, fecha_cambio=None, lugar
         return dict(updated) if updated else None
             
 def obtener_usuarios():
-                # Recuperar la transacción para no abortar el resto de operaciones
-                try:
-                    cur.connection.rollback()
-                except Exception:
-                    pass
     with get_cursor() as cur:
         cur.execute("SELECT * FROM usuarios ORDER BY id;")
         rows = cur.fetchall()
@@ -488,8 +687,22 @@ def actualizar_sala_general_atomico(id_sala, **kwargs):
 def dar_baja_sala_por_id_atomico(id_sala, responsable_actualizacion=None):
     """
     En lugar de eliminar la fila, establece la cantidad a 0 atómicamente.
+    AHORA CON VALIDACIÓN: No permite baja si hay préstamos activos.
     """
     with get_cursor() as cur:
+        # Verificar préstamos activos
+        cur.execute(
+            """
+            SELECT 1 FROM prestamos 
+            WHERE sala_item_id = %s AND fecha_devolucion_real IS NULL 
+            LIMIT 1;
+            """, 
+            (id_sala,)
+        )
+        if cur.fetchone():
+            # Lanzamos un error que el Backend capturará y enviará al Frontend
+            raise ValueError("No se puede dar de baja: Este material tiene préstamos activos pendientes de devolución.")
+
         # Bloquear la fila para evitar condiciones de carrera
         cur.execute("SELECT cantidad, observaciones FROM salas WHERE id = %s FOR UPDATE;", (id_sala,))
         row = cur.fetchone()
@@ -996,7 +1209,7 @@ def marcar_prestamo_devuelto_atomico(prestamo_id):
             "prestamo": dict(devuelto) if devuelto else None,
             "responsable_id": responsable_id
         }
-
+        
 def obtener_prestamos_activos():
     with get_cursor() as cur:
         cur.execute(
@@ -1006,8 +1219,9 @@ def obtener_prestamos_activos():
             LEFT JOIN salas s ON p.sala_item_id = s.id
             LEFT JOIN materiales m ON s.id_material = m.id
             LEFT JOIN usuarios u ON p.usuario_id_bibliotecario = u.id
-            WHERE p.fecha_devolucion_real IS NULL
-            ORDER BY p.fecha_devolucion_esperada ASC;
+            ORDER BY 
+                CASE WHEN p.fecha_devolucion_real IS NULL THEN 0 ELSE 1 END, -- Pendientes primero
+                p.fecha_devolucion_esperada DESC;
             """
         )
         prestamos = cur.fetchall()
@@ -1066,14 +1280,10 @@ def sincronizar_secuencias():
         
         print("Sincronización de secuencias completada")
 
-def init_database():
-    """Inicializa tablas necesarias y sincroniza secuencias.
 
-    Debe llamarse explícitamente desde la app (por ejemplo, al iniciar).
-    """
-    crear_tabla_historial()
-    crear_tabla_prestamos()
-    try:
-        sincronizar_secuencias()
-    except Exception as e:
-        print(f"Advertencia: fallo al sincronizar secuencias: {e}")
+# Inicializar tablas y sincronizar secuencias al importar
+crear_tabla_historial()
+crear_tabla_prestamos()
+
+# Ejecutar sincronización de secuencias (opcional, se puede llamar manualmente)
+# sincronizar_secuencias()

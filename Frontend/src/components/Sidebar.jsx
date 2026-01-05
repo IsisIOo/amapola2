@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { apiFetch } from "../api";
 import { FaBars, FaTimes } from "react-icons/fa";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpen, onToggle, selectedSala, selectedVista }) {
   // Eliminar nombres duplicados de salas
@@ -15,6 +15,8 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
       return null;
     }
   });
+
+  const { encargados: encargadosApi } = useApi();
   // Determinar si hay una sala seleccionada activa.
   const activeSalaName = (selectedVista === 'sala' && selectedSala) ? String(selectedSala).trim().toLowerCase() : null;
 
@@ -30,9 +32,8 @@ export default function Sidebar({ salas = [], onChangeVista, onSelectSala, isOpe
 
     const load = async () => {
       try {
-        const res = await apiFetch('/encargados');
-        if (!res.ok) throw new Error('no encargado');
-        const data = await res.json();
+        const data = await encargadosApi.obtener();
+        if (!Array.isArray(data)) throw new Error('no encargado');
         if (cancelled) return;
         if (!Array.isArray(data)) return setAssignedNames([]);
         const names = data

@@ -1,10 +1,10 @@
 import React, { useState, useMemo } from "react";
-import { apiFetch, apiUrl } from "../api";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import "./UsuariosTable.css";
 import "./asignaciones.css";
 import EditUserModal from "./EditUserModal";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }) {
   const [editUser, setEditUser] = useState(null);
@@ -14,6 +14,7 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
   const [paginaActual, setPaginaActual] = useState(1);
   const materialesPorPagina = 15;
 
+  const { usuarios: usuariosApi, historial: historialApi } = useApi();
   React.useEffect(() => {
     setLocalRows(Array.isArray(usuarios) ? usuarios : []);
   }, [usuarios]);
@@ -54,24 +55,6 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
   const indiceFin = indiceInicio + materialesPorPagina;
   const usuariosVisibles = sortedSource.slice(indiceInicio, indiceFin);
 
-  const buildUrlForEmail = (email) =>
-    apiUrl(`/usuarios/${encodeURIComponent((email ?? "").trim())}`);
-
-  const tryWithEmailVariants = async (method, email, options = {}) => {
-    const e1 = (email ?? "").trim();
-    let res = await fetch(buildUrlForEmail(e1), { method, ...options });
-    if (res.ok) return res;
-    if (res.status === 404) {
-      const e2 = e1.toLowerCase();
-      if (e2 !== e1) {
-        const res2 = await fetch(buildUrlForEmail(e2), { method, ...options });
-        if (res2.ok) return res2;
-        return res2;
-      }
-    }
-    return res;
-  };
-
   const handleDelete = async (email) => {
     if (!email) return alert("Email inválido");
     setDeletingEmail(email);
@@ -82,11 +65,15 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
   const performDelete = async (email) => {
     if (!email) return;
     try {
-      const res = await tryWithEmailVariants("DELETE", email);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data?.error || "No se pudo eliminar");
-        return;
+      const data = await usuariosApi.eliminar(email);
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.usuario) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
       }
       try {
         window.dispatchEvent(new CustomEvent('app:toast', { detail: { type: 'success', message: `Usuario ${email} eliminado` } }));
@@ -94,18 +81,14 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
 
       try {
         const actor = JSON.parse(sessionStorage.getItem('user')) || {};
-        await apiFetch('/historial/registrar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            accion: 'eliminar_usuario',
-            usuario_id: actor.id || 0,
-            usuario_nombre: actor.nombre || actor.email || 'Desconocido',
-            sala: null,
-            material_id: null,
-            material_nombre: null,
-            detalles: `Usuario eliminado: ${email}`
-          })
+        await historialApi.registrar({
+          accion: 'eliminar_usuario',
+          usuario_id: actor.id || 0,
+          usuario_nombre: actor.nombre || actor.email || 'Desconocido',
+          sala: null,
+          material_id: null,
+          material_nombre: null,
+          detalles: `Usuario eliminado: ${email}`
         });
         try { window.dispatchEvent(new Event('historial:changed')); } catch(_) {}
       } catch (err) {}
@@ -268,15 +251,29 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
           onClose={() => setEditUser(null)}
           onSaved={async (userEditado) => {
              try {
-                const url = apiUrl(`/usuarios/${encodeURIComponent(userEditado.email)}`);
-                const res = await fetch(url, {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify(userEditado),
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error || "No se pudo actualizar");
+                const datosActualizacion = {
+                  nombre: userEditado.nombre,
+                  perfil: userEditado.perfil,
+                  // Solo incluye la contraseña si el usuario la cambió
+                  ...(userEditado.contrasena && userEditado.contrasena.trim() !== '' && {
+                    contrasena: userEditado.contrasena
+                  }),
+                  // Incluye otros campos que necesites
+                  email: userEditado.email  // Por si acaso, aunque el email ya está en la URL
+                };
                 
+                // Llama a la API con TODOS los datos
+                const data = await usuariosApi.editar(userEditado.email, datosActualizacion);
+                if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+                  throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+                }
+                
+                // También puedes verificar que tenga la estructura esperada
+                if (!data.mensaje || !data.usuario) {
+                  console.warn("Estructura inesperada:", data);
+                  // No lances error si la operación fue exitosa aunque la estructura sea diferente
+                }
+
                 setEditUser(null);
                 onRefresh?.();
                 onUserEdited?.(userEditado);

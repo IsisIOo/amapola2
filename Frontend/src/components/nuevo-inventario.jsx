@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../api";
 import "./SalaTable.css";
 import CrearMaterialModal from "./CrearMaterialModal";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function MaterialesTable({
   materiales: salas = [],
@@ -15,6 +15,7 @@ export default function MaterialesTable({
   const [modalEditVisible, setModalEditVisible] = useState(false);
   const [modalPrestamoVisible, setModalPrestamoVisible] = useState(false);
   const [showCrear, setShowCrear] = useState(false);
+  const { encargados: encargadosApi, usuarios: usuariosApi, historial: historialApi } = useApi();
 
   // --- Estados ---
   const [filaSeleccionada, setFilaSeleccionada] = useState(null);
@@ -58,10 +59,8 @@ export default function MaterialesTable({
     let cancelled = false;
     const loadUsers = async () => {
       try {
-        const res = await apiFetch("/usuarios");
-        if (!res.ok) return;
-        const data = await res.json();
-        if (cancelled) return;
+        const data = await usuariosApi.obtener();
+        if (!Array.isArray(data)) return;
         const list = Array.isArray(data) ? data : [];
         setUsuarios(list);
         const map = {};
@@ -83,11 +82,9 @@ export default function MaterialesTable({
     let cancelled = false;
     const loadEncargados = async () => {
       try {
-        const res = await apiFetch("/encargados");
-        if (!res.ok) return setEncargadosMap({});
-        const data = await res.json();
-        if (cancelled) return;
+        const data = await encargadosApi.obtener();
         if (!Array.isArray(data)) return setEncargadosMap({});
+        if (cancelled) return;
         const mapa = {};
         data.forEach((item) => {
           if (item && item.nombre) mapa[String(item.nombre).trim().toLowerCase()] = item.encargado_id;
@@ -176,10 +173,7 @@ export default function MaterialesTable({
   const registrarEnHistorial = async (accion, detallesExtra = {}) => {
     const user = JSON.parse(sessionStorage.getItem("user"));
     try {
-      await apiFetch("/historial/registrar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await historialApi.registrar({
           accion,
           usuario_id: user?.id,
           usuario_nombre: user?.nombre,
@@ -187,7 +181,6 @@ export default function MaterialesTable({
           material_id: detallesExtra.material_id,
           material_nombre: detallesExtra.material_nombre,
           detalles: detallesExtra.detalles,
-        }),
       });
     } catch {}
   };

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { apiFetch, apiUrl } from "../api";
 import './asignaciones.css';
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function Asignaciones() {
   const [encargados, setEncargados] = useState([]); // lista mostrada (fusionada y única)
@@ -14,6 +14,9 @@ export default function Asignaciones() {
   const [modalRenombrarVisible, setModalRenombrarVisible] = useState(false);
   const [renombrarForm, setRenombrarForm] = useState({ actual: "", nuevo: "" });
   const [toasts, setToasts] = useState([]);
+
+  const { encargados: encargadosApi, historial: historialApi, salas: salasApi, usuarios: usuariosApi } = useApi();
+
   // Filtro por nombre de sala
   const [filtroSala, setFiltroSala] = useState('');
   // Paginación
@@ -34,18 +37,14 @@ export default function Asignaciones() {
   const registrarEnHistorial = async (accion, detallesExtra = {}) => {
     const user = JSON.parse(sessionStorage.getItem("user"));
     try {
-      await apiFetch("/historial/registrar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accion: accion,
-          usuario_id: user?.id,
-          usuario_nombre: user?.nombre,
-          sala: detallesExtra.sala,
-          material_id: detallesExtra.material_id,
-          material_nombre: detallesExtra.material_nombre,
-          detalles: detallesExtra.detalles
-        })
+      await historialApi.registrar({
+        accion: accion,
+        usuario_id: user?.id,
+        usuario_nombre: user?.nombre,
+        sala: detallesExtra.sala,
+        material_id: detallesExtra.material_id,
+        material_nombre: detallesExtra.material_nombre,
+        detalles: detallesExtra.detalles
       });
     } catch (error) {
       console.error("Error registrando en historial:", error);
@@ -93,14 +92,13 @@ export default function Asignaciones() {
       setLoading(true);
       try {
         const [encRes, usersRes, salasRes] = await Promise.all([
-          apiFetch('/encargados'),
-          apiFetch('/usuarios'),
-          apiFetch('/salas/todas')
+          encargadosApi.obtener(),
+          usuariosApi.listar(),
+          salasApi.listar()
         ]);
-
-        const enc = encRes.ok ? await encRes.json() : [];
-        const us = usersRes.ok ? await usersRes.json() : [];
-        const sls = salasRes.ok ? await salasRes.json() : [];
+        const enc = encRes;
+        const us = usersRes;
+        const sls = salasRes;
 
         if (!cancelled) {
           const rawEnc = Array.isArray(enc) ? enc : [];
@@ -151,13 +149,7 @@ export default function Asignaciones() {
   const handleChange = async (nombre, nuevoId) => {
     setSavingMap(prev => ({ ...prev, [nombre]: true }));
     try {
-      const res = await apiFetch('/encargados/actualizar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, encargado_id: nuevoId ? Number(nuevoId) : null })
-      });
-      if (!res.ok) throw new Error('Error actualizando');
-      const payload = await res.json();
+      const payload = await encargadosApi.actualizar(nombre, Number(nuevoId));
 
       // payload.lista expected to be la lista actualizada de encargados (raw)
       if (Array.isArray(payload.lista)) {
@@ -202,13 +194,16 @@ export default function Asignaciones() {
     if (!nuevo) { showToast('error', "El nuevo nombre es obligatorio"); return; }
     if (nuevo.toLowerCase() === actual.trim().toLowerCase()) { setModalRenombrarVisible(false); return; }
     try {
-      const res = await apiFetch('/salas/renombrar', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sala_actual: actual, nueva_sala: nuevo })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'No se pudo renombrar la sala');
+      const data = await salasApi.renombrar(actual, nuevo);
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.filas_actualizadas) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
 
       const nuevaTrim = nuevo;
       try { window.dispatchEvent(new Event('salas:changed')); } catch(_) { }
@@ -245,9 +240,16 @@ export default function Asignaciones() {
   const handleDeleteSala = async (nombre) => {
     if (!confirm(`¿Eliminar TODA la sala "${nombre}" y sus registros?`)) return;
     try {
-      const res = await fetch(apiUrl(`/salas/eliminar_por_nombre/${encodeURIComponent(nombre)}`), { method: 'DELETE' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'No se pudo eliminar la sala');
+      const data = await salasApi.eliminarPorNombre(nombre);
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.filas_borradas) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
       // Notificar a otras vistas y actualizar estados locales
       try { window.dispatchEvent(new Event('salas:changed')); } catch(_) { }
       const targetLc = nombre.trim().toLowerCase();
@@ -278,29 +280,28 @@ export default function Asignaciones() {
     }
     try {
       const responsableId = crearForm.responsable_actualizacion || user?.id || null;
-      const res = await fetch(apiUrl('/salas/crear'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await salasApi.crear({
           sala: crearForm.sala.trim(),
           fecha_incorporacion: hoy,
           responsable_incorporacion: user?.nombre || 'Usuario',
           responsable_actualizacion: responsableId,
           fecha_ultima_modificacion: hoy,
           estado: 'Crear Sala'
-        })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'No se pudo crear la sala');
+      if (data.error || data.mensaje?.toLowerCase().includes("error")) {
+        throw new Error(data.error || data.mensaje || "No se pudo registrar el préstamo");
+      }
+        
+      // También puedes verificar que tenga la estructura esperada
+      if (!data.mensaje || !data.sala) {
+        console.warn("Estructura inesperada:", data);
+        // No lances error si la operación fue exitosa aunque la estructura sea diferente
+      }
 
       // Enlazar encargado en tabla Encargados
       if (responsableId != null) {
         try {
-          await apiFetch('/encargados/actualizar', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre: crearForm.sala.trim(), encargado_id: Number(responsableId) })
-          });
+            await encargadosApi.actualizar(crearForm.sala.trim(), Number(responsableId));
           try { window.dispatchEvent(new Event('encargados:changed')); } catch(_){ }
         } catch (e) {
           console.warn('No se pudo enlazar encargado automáticamente:', e);
@@ -517,4 +518,3 @@ export default function Asignaciones() {
     </div>
   );
 }
-

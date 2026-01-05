@@ -1,21 +1,22 @@
 import React, { useState, useEffect } from "react";
-import { apiFetch } from "../api";
 import "./HistoryTable.css"; // Reutiliza los estilos
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function PrestamosActivos() {
     const [prestamos, setPrestamos] = useState([]);
     const [loading, setLoading] = useState(true);
-
+    const { prestamos: prestamoApi } = useApi();
     const cargarPrestamos = async () => {
         setLoading(true);
-        try {
-            const res = await apiFetch("/api/prestamos/activos");
-            if (!res.ok) throw new Error("No se pudieron cargar los préstamos");
-            const data = await res.json();
-            setPrestamos(Array.isArray(data) ? data : []);
+        try {        
+            const data = await prestamoApi.obtenerActivos();
+            if (!Array.isArray(data)) {
+                throw new Error("No se pudieron cargar los préstamos: respuesta inválida");
+            }
+            setPrestamos(data);
         } catch (err) {
-            console.error(err);
-            alert(err.message);
+            console.error("Error al cargar préstamos:", err);
+            alert("Error al cargar préstamos: " + err.message);
         } finally {
             setLoading(false);
         }
@@ -29,11 +30,8 @@ export default function PrestamosActivos() {
         if (!confirm("¿Confirmar la devolución de este material?")) return;
 
         try {
-            const res = await apiFetch(`/api/prestamos/${prestamoId}/devolver`, {
-                method: "POST"
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || "No se pudo marcar como devuelto");
+            const data = await prestamoApi.devolver(prestamoId);
+            if (Array.isArray(data)) throw new Error(data?.error || "No se pudo marcar como devuelto");
 
             alert("¡Material devuelto con éxito!");
             cargarPrestamos(); // Recarga la lista
@@ -88,7 +86,7 @@ export default function PrestamosActivos() {
                 </button>
             </div>
             <p style={{ margin:'6px 0 12px', fontSize:13, color:'#555', lineHeight:1.4 }}>
-                Registro de los préstamos de materiales a personas externas al colegio. Incluye fechas comprometidas de devolución y marca en rojo aquellos ya vencidos.
+                Registro de los préstamos de materiales a personas externas al colegio. Incluye fechas comprometidas de devolución y marca en rojo aquellos ya vencidos. 2.0
             </p>
             <div className="history-table-scroll">
                 <table className="history-table">
@@ -104,35 +102,88 @@ export default function PrestamosActivos() {
                             <th style={{width: 120}}>Acción</th>
                         </tr>
                     </thead>
+
                     <tbody>
                         {loading && (
                             <tr><td colSpan="8" className="loading">Cargando...</td></tr>
                         )}
                         {!loading && prestamos.length === 0 && (
-                            <tr><td colSpan="8" className="empty-history">No hay préstamos activos.</td></tr>
+                            <tr><td colSpan="8" className="empty-history">No hay préstamos registrados.</td></tr>
                         )}
                         {!loading && prestamos.map(p => {
-                            const vencido = isVencido(p.fecha_devolucion_esperada);
+                            const estaDevuelto = !!p.fecha_devolucion_real;
+                            const vencido = !estaDevuelto && isVencido(p.fecha_devolucion_esperada);
+
+                            let rowStyle = {};
+                            if (estaDevuelto) {
+                                rowStyle = { 
+                                    backgroundColor: '#f1f3f5', 
+                                    color: '#6c757d'
+                                };
+                            } else if (vencido) {
+                                rowStyle = { backgroundColor: '#fffbe6' };
+                            }
+
                             return (
-                                <tr key={p.id} className="history-row" style={vencido ? {backgroundColor: '#fffbe6'} : {}}>
+                                <tr key={p.id} className="history-row" style={rowStyle}>
                                     <td className="material-col">{p.nombre_especies || (p.sala_item_id ? `ID ${p.sala_item_id}` : '-')}</td>
                                     <td className="sala-col">{p.sala || '-'}</td>
                                     <td className="usuario-col">{p.prestatario_nombre}</td>
                                     <td>{p.prestatario_contacto || '-'}</td>
                                     <td className="fecha-col">{formatearFecha(p.fecha_prestamo)}</td>
-                                    <td className="fecha-col" style={vencido ? {color: 'red', fontWeight: 'bold'} : {}}>
-                                        {formatearFecha(p.fecha_devolucion_esperada)}
-                                        {vencido && " (Vencido)"}
+                                    
+                                    <td className="fecha-col" style={vencido ? {color: '#d32f2f', fontWeight: 'bold'} : {}}>
+                                        {estaDevuelto ? (
+                                            <div>
+                                                
+                                                <span style={{fontSize: '11px', fontWeight: 700, display:'block'}}>DEVUELTO EL:</span>
+                                                {formatearFecha(p.fecha_devolucion_real)}
+                                            </div>
+                                        ) : (
+                                            <>
+                                                {formatearFecha(p.fecha_devolucion_esperada)}
+                                                {vencido && <div style={{fontSize:'11px'}}>(Vencido)</div>}
+                                            </>
+                                        )}
                                     </td>
+
                                     <td>{p.nombre_bibliotecario || '-'}</td>
-                                    <td>
-                                        <button 
-                                            className="btn btn-primary" 
-                                            style={{background: '#28a745'}} // Color verde
-                                            onClick={() => handleDevolver(p.id)}
-                                        >
-                                            Devolver
-                                        </button>
+                                    
+                                    <td style={{ textAlign: 'center' }}>
+                                        {estaDevuelto ? (
+                                    
+                                            <div 
+                                                style={{ 
+                                                    backgroundColor: '#6c757d',
+                                                    color: 'white',
+                                                    padding: '10px 14px',
+                                                    borderRadius: '8px',
+                                                    fontSize: '14px',
+                                                    fontWeight: 600,
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    cursor: 'default',
+                                                    boxShadow: 'none',
+                                                    minWidth: '100px'
+                                                }}
+                                            >
+                                                Completado
+                                            </div>
+                                        ) : (
+                                            /* BOTÓN "DEVOLVER" (Estilo botón verde) */
+                                            <button 
+                                                className="btn btn-primary" 
+                                                style={{
+                                                    background: '#28a745', 
+                                                    border: 'none',
+                                                    minWidth: '100px'
+                                                }} 
+                                                onClick={() => handleDevolver(p.id)}
+                                            >
+                                                Devolver
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             );

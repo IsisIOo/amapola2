@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { apiFetch } from "../api";
 import './info-general.css';
 import { FiPackage, FiAlertCircle, FiTrash2, FiPlusCircle, FiEdit3, FiRepeat, FiUser, FiCheckCircle, FiXCircle  } from 'react-icons/fi';
 import { AiFillCheckCircle } from "react-icons/ai";
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 export default function InfoGeneral() {
   const [hoyEventos, setHoyEventos] = useState([]);
   const [inventario, setInventario] = useState([]);
   const [loading, setLoading] = useState(true);
   const [salasCount, setSalasCount] = useState(0);
-
+  const { salas: salasApi, historial: historialApi, inventario: inventarioApi } = useApi();
   useEffect(() => {
     let cancelled = false;
     let reloadTimer = null;
@@ -31,9 +31,9 @@ export default function InfoGeneral() {
       setLoading(true);
       try {
         const [histRes, invRes, salasRes] = await Promise.all([
-          apiFetch('/historial').then(r => r.ok ? r.json() : []),
-          apiFetch('/inventario/total_id').then(r => r.ok ? r.json() : []),
-          apiFetch('/salas/todas').then(r => r.ok ? r.json() : [])
+          historialApi.obtener(),
+          inventarioApi.obtenerCompleto(),
+          salasApi.listar()
         ]);
 
         const now = new Date();

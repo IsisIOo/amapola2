@@ -1,8 +1,10 @@
+// src/App.jsx (modificaciones)
 import React, { useState, useEffect } from "react";
 import { UiProvider, useUi } from "./context/UiContext";
 import Topbar from "./components/Topbar";
 import Dashboard from "./Dashboard";
 import Login from "./Login";
+import * as api from "./services/api"; // Importar las funciones de API
 
 // Shell con Topbar global
 function AppShell({ user, onLogout, onUserUpdate }) {
@@ -20,7 +22,6 @@ function AppShell({ user, onLogout, onUserUpdate }) {
 
   return (
     <div style={{ minHeight: "100vh", width: "100vw", margin: 0, padding: 0, boxSizing: "border-box" }}>
-      {/* El Sidebar vive dentro de Dashboard como hasta ahora */}
       <div style={{ width: "100%", minHeight: "100vh", margin: 0, padding: 0, boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
         <Topbar title={title} user={user} onAction={handleTopbarAction} />
         <Dashboard onUserUpdate={onUserUpdate} />
@@ -30,57 +31,110 @@ function AppShell({ user, onLogout, onUserUpdate }) {
 }
 
 export default function App() {
-  // Estado del usuario que guarda toda la información incluyendo ID
   const [user, setUser] = useState(null);
+  const [tokens, setTokens] = useState(null);
 
-  // Restaurar usuario desde sessionStorage al cargar
+  // Restaurar usuario y tokens desde sessionStorage
   useEffect(() => {
-    const raw = sessionStorage.getItem("user");
-    if (raw) {
+    const userData = sessionStorage.getItem("user");
+    const tokenData = sessionStorage.getItem("tokens");
+    
+    if (userData) {
       try { 
-        const userData = JSON.parse(raw);
-        setUser(userData);
+        setUser(JSON.parse(userData));
       } catch (error) {
-        console.error("Error parsing user data from sessionStorage:", error);
+        console.error("Error parsing user data:", error);
         sessionStorage.removeItem("user");
+      }
+    }
+    
+    if (tokenData) {
+      try {
+        setTokens(JSON.parse(tokenData));
+      } catch (error) {
+        console.error("Error parsing token data:", error);
+        sessionStorage.removeItem("tokens");
       }
     }
   }, []);
 
-  // Guardar usuario completo en sessionStorage cuando cambie
+  // Guardar usuario y tokens cuando cambien
   useEffect(() => {
     if (user) {
       sessionStorage.setItem("user", JSON.stringify(user));
     } else {
       sessionStorage.removeItem("user");
     }
-  }, [user]);
+    
+    if (tokens) {
+      sessionStorage.setItem("tokens", JSON.stringify(tokens));
+    } else {
+      sessionStorage.removeItem("tokens");
+    }
+  }, [user, tokens]);
 
-  // Función para manejar el login - ahora recibe el ID correctamente del backend
-  const handleLogin = (userData) => {
-    // Guardamos toda la información que viene del backend
-    // Ahora userData.id viene definido correctamente
+  // Función para manejar el login con JWT
+  const handleLogin = async (userData) => {
+    // userData ahora viene con tokens del backend
     const userComplete = {
-      id: userData.id,           //  ID del usuario (ahora viene del backend)
-      nombre: userData.nombre,   // Nombre completo
-      email: userData.email,     // Email
-      perfil: userData.perfil,   // Perfil (dirección, profesor, etc.)
-      // ... cualquier otra propiedad que venga del backend
-      ...userData // Mantener todas las propiedades originales
+      id: userData.id,
+      nombre: userData.nombre,
+      email: userData.email,
+      perfil: userData.perfil,
+      ...userData
     };
+    
+    // Los tokens están en userData.tokens según el backend
+    if (userData.tokens) {
+      setTokens(userData.tokens);
+    }
     
     setUser(userComplete);
   };
 
+  // Función para refrescar el token
+  const refreshAuthToken = async () => {
+    if (!tokens?.refresh_token) {
+      logout();
+      return null;
+    }
+    
+    try {
+      const response = await api.refreshToken(tokens.refresh_token);
+      if (response.success) {
+        const newTokens = {
+          ...tokens,
+          access_token: response.access_token,
+          access_token_expires: response.access_token_expires
+        };
+        setTokens(newTokens);
+        return newTokens.access_token;
+      } else {
+        logout();
+        return null;
+      }
+    } catch (error) {
+      console.error("Error refreshing token:", error);
+      logout();
+      return null;
+    }
+  };
+
   const logout = () => {
     setUser(null);
+    setTokens(null);
+    sessionStorage.clear();
   };
 
   if (!user) return <Login onLogin={handleLogin} />;
 
   return (
     <UiProvider>
-      <AppShell user={user} onLogout={logout} onUserUpdate={setUser} />
+      <AppShell 
+        user={user} 
+        onLogout={logout} 
+        onUserUpdate={setUser} 
+      />
     </UiProvider>
   );
 }

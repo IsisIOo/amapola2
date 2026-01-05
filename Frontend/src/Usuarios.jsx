@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import EditUserModal from "../components/EditUserModal";
-import { apiFetch } from "./api";
+import { useApi } from "./hooks/useApi"; // Importar el hook
 
 export default function Usuarios() {
 const [usuarios, setUsuarios] = useState([]);
 const [loading, setLoading] = useState(true);
 const [showCreate, setShowCreate] = useState(false);
 
+const { usuarios: usuariosApi } = useApi();
+
 const cargarUsuarios = async () => {
     setLoading(true);
     try {
-    const res = await apiFetch("/usuarios");
-    const data = await res.json();
+    const data = await usuariosApi.listar();
     setUsuarios(Array.isArray(data) ? data : []);
     } catch (e) {
     console.error(e);
@@ -69,11 +70,7 @@ return (
             onClose={() => setShowCreate(false)}
             onSaved={async (nuevoUsuario) => {
                 try {
-                    const res = await apiFetch("/usuarios", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(nuevoUsuario),
-                    });
+                    const res = await usuariosApi.crear(nuevoUsuario);
                     if (!res.ok) throw new Error("No se pudo crear el usuario");
                     setShowCreate(false);
                     cargarUsuarios();

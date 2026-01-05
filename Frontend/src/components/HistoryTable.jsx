@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../api";
 import { PiMicrosoftExcelLogoFill } from "react-icons/pi";
-
+import { useApi } from "../hooks/useApi"; // Importar el hook
 
 import "./HistoryTable.css";
 
@@ -13,15 +12,14 @@ export default function HistoryTable() {
   const [filtroUsuario, setFiltroUsuario] = useState("");
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const registrosPorPagina = 15;
-
+  const { historial: historialApi } = useApi();
   // Cargar historial desde el backend
   const cargarHistorial = async () => {
     try {
       setCargando(true);
-      const response = await apiFetch("/historial");
-      if (response.ok) {
-        const data = await response.json();
-        setHistorial(Array.isArray(data) ? data : []);
+      const data = await historialApi.obtener();
+      if (Array.isArray(data)) {
+        setHistorial(data);
       } else {
         console.error("Error cargando historial");
         setHistorial([]);
@@ -119,9 +117,10 @@ export default function HistoryTable() {
   // Función para exportar a Excel
   const exportarAExcel = async () => {
     try {
-      const response = await apiFetch("/historial/exportar/excel");
-      if (response.ok) {
-        const blob = await response.blob();
+      const blob = await historialApi.exportarExcel();
+      
+      // Verificar que sea un blob válido
+      if (blob && blob.size > 0 && blob.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.style.display = 'none';
@@ -132,7 +131,8 @@ export default function HistoryTable() {
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
       } else {
-        alert("Error al exportar el historial");
+        console.error("Blob inválido o vacío:", blob);
+        alert("Error al exportar el historial: archivo inválido");
       }
     } catch (error) {
       console.error("Error exportando:", error);
