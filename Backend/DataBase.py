@@ -16,15 +16,24 @@ def get_connection():
     Crea la conexión a PostgreSQL usando variables de entorno.
     Si se define DB_SSLMODE (p.ej. "require"), la agrega a la conexión.
     """
+    # Preferir URL completa si está disponible (Render/Heroku style)
+    db_url = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or os.getenv("POSTGRESQL_URL")
+    sslmode = os.getenv("DB_SSLMODE")
+
+    if db_url:
+        if sslmode:
+            return psycopg2.connect(db_url, sslmode=sslmode)
+        return psycopg2.connect(db_url)
+
+    # Caso por parámetros separados
     conn_params = {
         "database": os.getenv("DB_NAME"),
         "user": os.getenv("DB_USER"),
         "password": os.getenv("DB_PASSWORD"),
         "host": os.getenv("DB_HOST"),
-        "port": os.getenv("DB_PORT"),
+        "port": os.getenv("DB_PORT") or "5432",
     }
 
-    sslmode = os.getenv("DB_SSLMODE")
     if sslmode:
         conn_params["sslmode"] = sslmode
 
@@ -1291,9 +1300,12 @@ def sincronizar_secuencias():
         print("Sincronización de secuencias completada")
 
 
-# Inicializar tablas y sincronizar secuencias al importar
-crear_tabla_historial()
-crear_tabla_prestamos()
-
-# Ejecutar sincronización de secuencias (opcional, se puede llamar manualmente)
-# sincronizar_secuencias()
+# Inicialización opcional al iniciar (evita conectar a DB durante import)
+if str(os.getenv("DB_INIT_ON_START", "false")).lower() == "true":
+    try:
+        crear_tabla_historial()
+        crear_tabla_prestamos()
+        # Ejecutar sincronización de secuencias (opcional)
+        # sincronizar_secuencias()
+    except Exception as e:
+        print(f"Advertencia: No se pudo inicializar tablas al inicio: {e}")
