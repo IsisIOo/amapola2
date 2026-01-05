@@ -1,5 +1,6 @@
 // src/Login.jsx (VERSIÓN MEJORADA CON VALIDACIÓN)
 import { useState, useEffect } from "react";
+import { login as apiLogin } from "./services/api";
 import "./login.css";
 import logo from "./assets/logo-amapolas.png";
 
@@ -14,13 +15,13 @@ function Login({ onLogin }) {
   useEffect(() => {
     const checkApiStatus = async () => {
       try {
-        const response = await fetch('http://127.0.0.1:5000/');
+        const API_BASE = String(import.meta.env?.VITE_API_BASE || '').replace(/\/+$/, '');
+        const response = await fetch(`${API_BASE || ''}/`);
         setApiStatus(response.ok ? 'online' : 'error');
       } catch (error) {
         setApiStatus('offline');
       }
     };
-    
     checkApiStatus();
   }, []);
 
@@ -47,22 +48,7 @@ function Login({ onLogin }) {
     setLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:5000/login', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({ 
-          email: email.trim(), 
-          contrasena: contrasena 
-        })
-      });
-      
-      
-      const data = await response.json().catch(() => {
-        throw new Error(`Error ${response.status}: No se pudo procesar la respuesta`);
-      });
+      const data = await apiLogin(email.trim(), contrasena);
       
       if (response.ok && data.success) {
         // GUARDAR CRÍTICO: Tokens en sessionStorage
