@@ -50,7 +50,7 @@ function Login({ onLogin }) {
     try {
       const data = await apiLogin(email.trim(), contrasena);
       
-      if (response.ok && data.success) {
+      if (data && data.success) {
         // GUARDAR CRÍTICO: Tokens en sessionStorage
         if (data.tokens) {
           sessionStorage.setItem('tokens', JSON.stringify(data.tokens));
@@ -67,14 +67,12 @@ function Login({ onLogin }) {
         
       } else {
         // Manejo específico de errores del backend
-        const errorMessage = data.error || data.message || `Error ${response.status}`;
+        const errorMessage = (data && (data.error || data.message)) || 'Credenciales incorrectas';
         setError(errorMessage);
         
-        // Si es 401, limpiar sessionStorage por seguridad
-        if (response.status === 401) {
-          sessionStorage.removeItem('tokens');
-          sessionStorage.removeItem('user');
-        }
+        // Limpiar por seguridad
+        sessionStorage.removeItem('tokens');
+        sessionStorage.removeItem('user');
       }
       
     } catch (err) {

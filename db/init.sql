@@ -1,4 +1,4 @@
-CREATE TABLE Materiales (
+CREATE TABLE IF NOT EXISTS Materiales (
     id SERIAL PRIMARY KEY,
     nombre_especies VARCHAR(100) NOT NULL
 );
@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS historial (
     fecha_accion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE Salas (
+CREATE TABLE IF NOT EXISTS Salas (
     id SERIAL PRIMARY KEY,
     sala VARCHAR(150) NOT NULL,
     fecha_incorporacion VARCHAR(20),
@@ -38,7 +38,7 @@ CREATE TABLE Salas (
     fecha_ultima_modificacion TEXT
 );
 
-CREATE TABLE Usuarios (
+CREATE TABLE IF NOT EXISTS Usuarios (
     id SERIAL PRIMARY KEY,
     nombre VARCHAR(150) NOT NULL,
     email VARCHAR(150) UNIQUE NOT NULL,
