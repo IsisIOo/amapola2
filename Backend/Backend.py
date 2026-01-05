@@ -1299,6 +1299,8 @@ def health_check():
     except Exception as e:
         return jsonify({"status": "unhealthy", "database": "disconnected", "error": str(e)}), 500
 
-# Ejecutar aplicación
+# Ejecutar aplicación (compatible con Render runtime Python)
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    port = int(os.getenv("PORT", "5000"))
+    debug = str(os.getenv("FLASK_DEBUG", "false")).lower() == "true"
+    app.run(host="0.0.0.0", port=port, debug=debug)

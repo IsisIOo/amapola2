@@ -12,13 +12,23 @@ load_dotenv()
 
 # Configurar conexión a PostgreSQL
 def get_connection():
-    return psycopg2.connect(
-        database=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT")
-    )
+    """
+    Crea la conexión a PostgreSQL usando variables de entorno.
+    Si se define DB_SSLMODE (p.ej. "require"), la agrega a la conexión.
+    """
+    conn_params = {
+        "database": os.getenv("DB_NAME"),
+        "user": os.getenv("DB_USER"),
+        "password": os.getenv("DB_PASSWORD"),
+        "host": os.getenv("DB_HOST"),
+        "port": os.getenv("DB_PORT"),
+    }
+
+    sslmode = os.getenv("DB_SSLMODE")
+    if sslmode:
+        conn_params["sslmode"] = sslmode
+
+    return psycopg2.connect(**conn_params)
 
 @contextmanager
 def get_cursor():
