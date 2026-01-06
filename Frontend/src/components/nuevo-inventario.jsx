@@ -359,6 +359,17 @@ export default function MaterialesTable({
         <button
           disabled={paginaActual === 1}
           onClick={() => setPaginaActual((p) => p - 1)}
+          style={{
+            background: paginaActual === 1 ? '#f5b5b5' : '#ff6b6b',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 9999,
+            padding: '6px 12px',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: paginaActual === 1 ? 'not-allowed' : 'pointer',
+            opacity: paginaActual === 1 ? 0.6 : 1
+          }}
         >
           ←
         </button>
@@ -369,6 +380,17 @@ export default function MaterialesTable({
         <button
           disabled={fin >= datosFiltrados.length}
           onClick={() => setPaginaActual((p) => p + 1)}
+          style={{
+            background: fin >= datosFiltrados.length ? '#f5b5b5' : '#ff6b6b',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 9999,
+            padding: '6px 12px',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: fin >= datosFiltrados.length ? 'not-allowed' : 'pointer',
+            opacity: fin >= datosFiltrados.length ? 0.6 : 1
+          }}
         >
           →
         </button>
