@@ -4,8 +4,11 @@ import * as api from '../services/api';
 
 export const useApi = () => {
   const [tokens, setTokens] = useState(() => {
-    const stored = sessionStorage.getItem('tokens');
-    return stored ? JSON.parse(stored) : null;
+    // Intentar leer primero de sessionStorage, luego de localStorage como respaldo
+    const storedSession = sessionStorage.getItem('tokens');
+    if (storedSession) return JSON.parse(storedSession);
+    const storedLocal = localStorage.getItem('tokens');
+    return storedLocal ? JSON.parse(storedLocal) : null;
   });
 
   // Estado para controlar refresh en curso
@@ -15,13 +18,18 @@ export const useApi = () => {
   // Guardar tokens en sessionStorage
   const saveTokens = useCallback((newTokens) => {
     setTokens(newTokens);
-    sessionStorage.setItem('tokens', JSON.stringify(newTokens));
+    const serialized = JSON.stringify(newTokens);
+    // Guardar en ambas para soportar distintos contextos
+    try { sessionStorage.setItem('tokens', serialized); } catch (_) {}
+    try { localStorage.setItem('tokens', serialized); } catch (_) {}
   }, []);
 
   // Logout
   const logout = useCallback(() => {
-    sessionStorage.removeItem('tokens');
-    sessionStorage.removeItem('user');
+    try { sessionStorage.removeItem('tokens'); } catch (_) {}
+    try { sessionStorage.removeItem('user'); } catch (_) {}
+    try { localStorage.removeItem('tokens'); } catch (_) {}
+    try { localStorage.removeItem('user'); } catch (_) {}
     setTokens(null);
     // Redirigir al login si estamos en una ruta protegida
     if (window.location.pathname !== '/') {
@@ -49,7 +57,9 @@ export const useApi = () => {
 
   // Función para obtener token válido
   const getValidToken = useCallback(async () => {
-    const currentTokens = tokens || JSON.parse(sessionStorage.getItem('tokens') || 'null');
+    const currentTokens = tokens
+      || JSON.parse(sessionStorage.getItem('tokens') || 'null')
+      || JSON.parse(localStorage.getItem('tokens') || 'null');
     
     if (!currentTokens?.access_token) {
       logout();
@@ -77,7 +87,9 @@ export const useApi = () => {
       return refreshPromise;
     }
 
-    const currentTokens = tokens || JSON.parse(sessionStorage.getItem('tokens') || 'null');
+    const currentTokens = tokens
+      || JSON.parse(sessionStorage.getItem('tokens') || 'null')
+      || JSON.parse(localStorage.getItem('tokens') || 'null');
     
     if (!currentTokens?.refresh_token) {
       logout();

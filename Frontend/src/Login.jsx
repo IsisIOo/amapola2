@@ -51,9 +51,11 @@ function Login({ onLogin }) {
       const data = await apiLogin(email.trim(), contrasena);
       
       if (data && data.success) {
-        // GUARDAR CRÍTICO: Tokens en sessionStorage
+        // GUARDAR CRÍTICO: Tokens en storage (sessionStorage y localStorage)
         if (data.tokens) {
-          sessionStorage.setItem('tokens', JSON.stringify(data.tokens));
+          const serializedTokens = JSON.stringify(data.tokens);
+          try { sessionStorage.setItem('tokens', serializedTokens); } catch (_) {}
+          try { localStorage.setItem('tokens', serializedTokens); } catch (_) {}
         }
         
         // Guardar usuario
@@ -61,7 +63,9 @@ function Login({ onLogin }) {
           ...data.usuario,
           tokens: data.tokens
         };
-        sessionStorage.setItem('user', JSON.stringify(userComplete));
+        const serializedUser = JSON.stringify(userComplete);
+        try { sessionStorage.setItem('user', serializedUser); } catch (_) {}
+        try { localStorage.setItem('user', serializedUser); } catch (_) {}
         
         onLogin(userComplete);
         
@@ -71,8 +75,10 @@ function Login({ onLogin }) {
         setError(errorMessage);
         
         // Limpiar por seguridad
-        sessionStorage.removeItem('tokens');
-        sessionStorage.removeItem('user');
+        try { sessionStorage.removeItem('tokens'); } catch (_) {}
+        try { sessionStorage.removeItem('user'); } catch (_) {}
+        try { localStorage.removeItem('tokens'); } catch (_) {}
+        try { localStorage.removeItem('user'); } catch (_) {}
       }
       
     } catch (err) {
@@ -87,9 +93,11 @@ function Login({ onLogin }) {
         setError(err.message || "Error inesperado. Intenta nuevamente.");
       }
       
-      // Limpiar sessionStorage en caso de error
-      sessionStorage.removeItem('tokens');
-      sessionStorage.removeItem('user');
+      // Limpiar storage en caso de error
+      try { sessionStorage.removeItem('tokens'); } catch (_) {}
+      try { sessionStorage.removeItem('user'); } catch (_) {}
+      try { localStorage.removeItem('tokens'); } catch (_) {}
+      try { localStorage.removeItem('user'); } catch (_) {}
       
     } finally {
       setLoading(false);

@@ -34,10 +34,10 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [tokens, setTokens] = useState(null);
 
-  // Restaurar usuario y tokens desde sessionStorage
+  // Restaurar usuario y tokens desde storage (sessionStorage/localStorage)
   useEffect(() => {
-    const userData = sessionStorage.getItem("user");
-    const tokenData = sessionStorage.getItem("tokens");
+    const userData = sessionStorage.getItem("user") || localStorage.getItem("user");
+    const tokenData = sessionStorage.getItem("tokens") || localStorage.getItem("tokens");
     
     if (userData) {
       try { 
@@ -58,18 +58,24 @@ export default function App() {
     }
   }, []);
 
-  // Guardar usuario y tokens cuando cambien
+  // Guardar usuario y tokens cuando cambien (en ambas storage)
   useEffect(() => {
     if (user) {
-      sessionStorage.setItem("user", JSON.stringify(user));
+      const serializedUser = JSON.stringify(user);
+      try { sessionStorage.setItem("user", serializedUser); } catch (_) {}
+      try { localStorage.setItem("user", serializedUser); } catch (_) {}
     } else {
-      sessionStorage.removeItem("user");
+      try { sessionStorage.removeItem("user"); } catch (_) {}
+      try { localStorage.removeItem("user"); } catch (_) {}
     }
     
     if (tokens) {
-      sessionStorage.setItem("tokens", JSON.stringify(tokens));
+      const serializedTokens = JSON.stringify(tokens);
+      try { sessionStorage.setItem("tokens", serializedTokens); } catch (_) {}
+      try { localStorage.setItem("tokens", serializedTokens); } catch (_) {}
     } else {
-      sessionStorage.removeItem("tokens");
+      try { sessionStorage.removeItem("tokens"); } catch (_) {}
+      try { localStorage.removeItem("tokens"); } catch (_) {}
     }
   }, [user, tokens]);
 
@@ -123,7 +129,9 @@ export default function App() {
   const logout = () => {
     setUser(null);
     setTokens(null);
-    sessionStorage.clear();
+    try { sessionStorage.clear(); } catch (_) {}
+    try { localStorage.removeItem("user"); } catch (_) {}
+    try { localStorage.removeItem("tokens"); } catch (_) {}
   };
 
   if (!user) return <Login onLogin={handleLogin} />;
