@@ -26,8 +26,6 @@ function Dashboard({ onUserUpdate }) {
   const userRaw = sessionStorage.getItem("user") || localStorage.getItem("user");
   const user = userRaw ? JSON.parse(userRaw) : null;
   
-  console.log("Dashboard montado, user:", user?.email, "tokens en session:", !!sessionStorage.getItem("tokens"), "tokens en local:", !!localStorage.getItem("tokens"));
-  
   // Determinar vista inicial basada en el perfil del usuario
   const getVistaInicial = () => {
     if (user?.perfil === "dirección") {
@@ -147,7 +145,6 @@ function Dashboard({ onUserUpdate }) {
   // Cargar todos los datos iniciales
   const cargarDatosIniciales = async () => {
     setCargando(true);
-    console.log("Iniciando carga de datos...");
     try {
       // Construir llamadas según permisos del perfil
       const esAdmin = user && ['dirección', 'admin', 'administrador'].includes(String(user.perfil).toLowerCase());
@@ -166,16 +163,11 @@ function Dashboard({ onUserUpdate }) {
         promUsuarios
       ]);
 
-      console.log("Resultados de carga:", resultados);
-
       const materialesMap = resultados[0].status === 'fulfilled' ? resultados[0].value : {};
       const usuariosMap = resultados[1].status === 'fulfilled' ? resultados[1].value : {};
       const inventarioData = resultados[2].status === 'fulfilled' ? resultados[2].value : [];
       const salasData = resultados[3].status === 'fulfilled' ? resultados[3].value : [];
       const usuariosData = resultados[4].status === 'fulfilled' ? resultados[4].value : [];
-
-      console.log("Salas cargadas:", salasData?.length || 0);
-      console.log("Inventario cargado:", inventarioData?.length || 0);
 
       if (Array.isArray(inventarioData)) setInventario(inventarioData);
       if (Array.isArray(salasData)) {
@@ -225,22 +217,18 @@ function Dashboard({ onUserUpdate }) {
     }
   }, [vista, setTitle]);
 
-  // Cargar datos iniciales Y restaurar sala guardada (en secuencia)
+  // Cargar datos iniciales Y restaurar sala guardada (cuando hay sesión)
   useEffect(() => {
-    console.log("useEffect de carga ejecutándose...");
+    // Verificar que hay sesión antes de cargar
+    const hasSessionStorage = sessionStorage.getItem('tokens');
+    const hasLocalStorage = localStorage.getItem('tokens');
+    
+    if (!hasSessionStorage && !hasLocalStorage) {
+      setCargando(false);
+      return;
+    }
+    
     const inicializar = async () => {
-      // Verificar que hay sesión antes de cargar
-      const hasSessionStorage = sessionStorage.getItem('tokens');
-      const hasLocalStorage = localStorage.getItem('tokens');
-      console.log("Tokens en sessionStorage:", !!hasSessionStorage, "en localStorage:", !!hasLocalStorage);
-      
-      if (!hasSessionStorage && !hasLocalStorage) {
-        console.log("No hay sesión, abortando carga");
-        setCargando(false);
-        return;
-      }
-      
-      console.log("Sesión encontrada, iniciando carga de datos...");
       // Primero cargar datos iniciales
       await cargarDatosIniciales();
       
@@ -265,7 +253,7 @@ function Dashboard({ onUserUpdate }) {
     };
     
     inicializar();
-  }, []);
+  }, [user?.id]); // Se ejecuta cuando el usuario esté disponible
 
   // Escuchar eventos globales para refrescar salas cuando otros módulos las cambian
   useEffect(() => {
