@@ -178,10 +178,15 @@ function Dashboard({ onUserUpdate }) {
         try { window.dispatchEvent(new Event('salas:changed')); } catch(_){}
       }
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
-      
+      // Considerar éxito si se obtuvo alguna lista con elementos
+      const okInventario = Array.isArray(inventarioData) && inventarioData.length > 0;
+      const okSalas = Array.isArray(salasData) && salasData.length > 0;
+      const okUsuarios = Array.isArray(usuariosData) && usuariosData.length > 0;
+      return (okInventario || okSalas || okUsuarios);
     } catch (err) {
       // No bloquear la app por fallos parciales (p.e. permisos 403)
       console.error("Error cargando datos iniciales:", err);
+      return false;
     } finally {
       setCargando(false);
     }
@@ -224,7 +229,11 @@ function Dashboard({ onUserUpdate }) {
         setCargando(false);
         return;
       }
-      cargarDatosIniciales();
+      const ok = await cargarDatosIniciales();
+      // Reintento suave una sola vez si no hubo datos (p.ej. refresh en curso)
+      if (!ok) {
+        setTimeout(() => { try { cargarDatosIniciales(); } catch (_) {} }, 600);
+      }
     };
     init();
   }, []);
