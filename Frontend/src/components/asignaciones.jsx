@@ -414,15 +414,33 @@ export default function Asignaciones() {
       {!loading && filtrados.length > 0 && (
         <div style={{ display:'flex', justifyContent:'center', alignItems:'center', gap:12, margin:'16px 0' }}>
           <button
-            className="btn btn-ghost"
+            className="btn"
             disabled={paginaActual === 1}
             onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
+            style={{
+              background: paginaActual === 1 ? '#f5c2c7' : '#dc3545',
+              color: paginaActual === 1 ? '#842029' : '#fff',
+              borderRadius: '20px',
+              padding: '6px 12px',
+              border: 'none',
+              cursor: paginaActual === 1 ? 'not-allowed' : 'pointer',
+              opacity: paginaActual === 1 ? 0.6 : 1
+            }}
           >← Anterior</button>
           <span style={{ fontSize:13 }}>Página {paginaActual} de {totalPaginas}</span>
           <button
-            className="btn btn-ghost"
+            className="btn"
             disabled={paginaActual >= totalPaginas}
             onClick={() => setPaginaActual(p => p + 1)}
+            style={{
+              background: paginaActual >= totalPaginas ? '#f5c2c7' : '#dc3545',
+              color: paginaActual >= totalPaginas ? '#842029' : '#fff',
+              borderRadius: '20px',
+              padding: '6px 12px',
+              border: 'none',
+              cursor: paginaActual >= totalPaginas ? 'not-allowed' : 'pointer',
+              opacity: paginaActual >= totalPaginas ? 0.6 : 1
+            }}
           >Siguiente →</button>
         </div>
       )}
