@@ -46,7 +46,7 @@ export const useApi = () => {
       const payload = JSON.parse(atob(token.split('.')[1]));
       const exp = payload.exp * 1000; // Convertir a milisegundos
       const now = Date.now();
-      const buffer = 5 * 60 * 1000; // 5 minutos de buffer
+      const buffer = 30 * 1000; // 30 segundos de buffer (evita refresh agresivo)
       
       return exp - now < buffer; // Considerar expirado si falta menos de 5 minutos
     } catch (error) {
