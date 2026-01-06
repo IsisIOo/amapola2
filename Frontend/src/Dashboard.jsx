@@ -22,7 +22,11 @@ function Dashboard({ onUserUpdate }) {
   // Usar el hook de API
   const { inventario: inventarioApi, salas: salasApi, usuarios: usuariosApi, materiales: materialesApi, historial: historialApi, getValidToken } = useApi();
   
-  const user = JSON.parse(sessionStorage.getItem("user"));
+  // Leer user de ambos storages
+  const userRaw = sessionStorage.getItem("user") || localStorage.getItem("user");
+  const user = userRaw ? JSON.parse(userRaw) : null;
+  
+  console.log("Dashboard montado, user:", user?.email, "tokens en session:", !!sessionStorage.getItem("tokens"), "tokens en local:", !!localStorage.getItem("tokens"));
   
   // Determinar vista inicial basada en el perfil del usuario
   const getVistaInicial = () => {
@@ -223,14 +227,20 @@ function Dashboard({ onUserUpdate }) {
 
   // Cargar datos iniciales Y restaurar sala guardada (en secuencia)
   useEffect(() => {
+    console.log("useEffect de carga ejecutándose...");
     const inicializar = async () => {
       // Verificar que hay sesión antes de cargar
-      const hasSession = sessionStorage.getItem('tokens') || localStorage.getItem('tokens');
-      if (!hasSession) {
+      const hasSessionStorage = sessionStorage.getItem('tokens');
+      const hasLocalStorage = localStorage.getItem('tokens');
+      console.log("Tokens en sessionStorage:", !!hasSessionStorage, "en localStorage:", !!hasLocalStorage);
+      
+      if (!hasSessionStorage && !hasLocalStorage) {
+        console.log("No hay sesión, abortando carga");
         setCargando(false);
         return;
       }
       
+      console.log("Sesión encontrada, iniciando carga de datos...");
       // Primero cargar datos iniciales
       await cargarDatosIniciales();
       
