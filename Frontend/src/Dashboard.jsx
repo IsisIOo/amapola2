@@ -20,7 +20,7 @@ function Dashboard({ onUserUpdate }) {
   const [usuarios, setUsuarios] = useState([]);
   
   // Usar el hook de API
-  const { inventario: inventarioApi, salas: salasApi, usuarios: usuariosApi, materiales: materialesApi, historial: historialApi } = useApi();
+  const { inventario: inventarioApi, salas: salasApi, usuarios: usuariosApi, materiales: materialesApi, historial: historialApi, getValidToken } = useApi();
   
   const user = JSON.parse(sessionStorage.getItem("user"));
   
@@ -71,6 +71,11 @@ function Dashboard({ onUserUpdate }) {
   // Función para cargar el mapa de usuarios
   const cargarMapaUsuarios = async () => {
     try {
+      // Solo perfiles de dirección/admin pueden listar usuarios
+      if (!user || !['dirección', 'admin', 'administrador'].includes(String(user.perfil).toLowerCase())) {
+        setUsuariosMap({});
+        return {};
+      }
       const usuario = await usuariosApi.listar();
       if (Array.isArray(usuario)) {
         const map = {};
@@ -123,6 +128,11 @@ function Dashboard({ onUserUpdate }) {
   // Recarga rápida solo del listado de usuarios (sin bloquear toda la app)
   const recargarUsuariosRapido = async () => {
     try {
+      if (!user || !['dirección', 'admin', 'administrador'].includes(String(user.perfil).toLowerCase())) {
+        // No intentar cargar usuarios si el perfil no tiene permisos
+        setUsuarios([]);
+        return;
+      }
       const usuariosData = await usuariosApi.listar();
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
     } catch (err) {
@@ -134,13 +144,28 @@ function Dashboard({ onUserUpdate }) {
   const cargarDatosIniciales = async () => {
     setCargando(true);
     try {
-      const [materialesMap, usuariosMap, inventarioData, salasData, usuariosData] = await Promise.all([
-        cargarTodosLosMateriales(),
-        cargarMapaUsuarios(),
-        inventarioApi.obtenerCompleto(),
-        salasApi.listar(),
-        usuariosApi.listar()
+      // Construir llamadas según permisos del perfil
+      const esAdmin = user && ['dirección', 'admin', 'administrador'].includes(String(user.perfil).toLowerCase());
+
+      const promMaterialesMap = cargarTodosLosMateriales();
+      const promUsuariosMap = cargarMapaUsuarios();
+      const promInventario = inventarioApi.obtenerCompleto();
+      const promSalas = salasApi.listar();
+      const promUsuarios = esAdmin ? usuariosApi.listar() : Promise.resolve([]);
+
+      const resultados = await Promise.allSettled([
+        promMaterialesMap,
+        promUsuariosMap,
+        promInventario,
+        promSalas,
+        promUsuarios
       ]);
+
+      const materialesMap = resultados[0].status === 'fulfilled' ? resultados[0].value : {};
+      const usuariosMap = resultados[1].status === 'fulfilled' ? resultados[1].value : {};
+      const inventarioData = resultados[2].status === 'fulfilled' ? resultados[2].value : [];
+      const salasData = resultados[3].status === 'fulfilled' ? resultados[3].value : [];
+      const usuariosData = resultados[4].status === 'fulfilled' ? resultados[4].value : [];
 
       if (Array.isArray(inventarioData)) setInventario(inventarioData);
       if (Array.isArray(salasData)) {
@@ -155,6 +180,7 @@ function Dashboard({ onUserUpdate }) {
       if (Array.isArray(usuariosData)) setUsuarios(usuariosData);
       
     } catch (err) {
+      // No bloquear la app por fallos parciales (p.e. permisos 403)
       console.error("Error cargando datos iniciales:", err);
     } finally {
       setCargando(false);
@@ -186,7 +212,21 @@ function Dashboard({ onUserUpdate }) {
 
   // Cargar datos iniciales
   useEffect(() => {
-    cargarDatosIniciales();
+    const init = async () => {
+      // Asegurar que hay token válido antes de cargar
+      try {
+        const token = await getValidToken();
+        if (!token) {
+          setCargando(false);
+          return;
+        }
+      } catch (_) {
+        setCargando(false);
+        return;
+      }
+      cargarDatosIniciales();
+    };
+    init();
   }, []);
 
   // Escuchar eventos globales para refrescar salas cuando otros módulos las cambian
