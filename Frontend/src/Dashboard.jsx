@@ -328,20 +328,32 @@ function Dashboard({ onUserUpdate }) {
     setSidebarOpen(!sidebarOpen);
   };
 
-  // Restaurar vista y sala seleccionada al cargar
+  // Restaurar vista y sala seleccionada al cargar (esperando token válido)
   useEffect(() => {
-    // Para perfiles 'biblioteca' y 'profesor' guardamos/recuperamos por usuario
-    const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
-    const vistaGuardada = isRememberedRole
-      ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
-      : localStorage.getItem("vistaActual");
+    const restoreState = async () => {
+      const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
+      const vistaGuardada = isRememberedRole
+        ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
+        : localStorage.getItem("vistaActual");
 
-    const salaGuardada = isRememberedRole
-      ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
-      : localStorage.getItem("salaSeleccionada");
+      const salaGuardada = isRememberedRole
+        ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
+        : localStorage.getItem("salaSeleccionada");
 
-    if (vistaGuardada) setVista(vistaGuardada);
-    if (salaGuardada) obtenerInventarioSala(salaGuardada);
+      if (vistaGuardada) setVista(vistaGuardada);
+
+      if (salaGuardada) {
+        try {
+          const token = await getValidToken();
+          if (token) {
+            await obtenerInventarioSala(salaGuardada);
+          }
+        } catch (_) {
+          // si no hay token válido aún, omitimos la carga de sala
+        }
+      }
+    };
+    restoreState();
   }, []);
 
   // Guardar vista y sala seleccionada cada vez que cambian
