@@ -215,27 +215,17 @@ function Dashboard({ onUserUpdate }) {
     }
   }, [vista, setTitle]);
 
-  // Cargar datos iniciales
+  // Cargar datos iniciales (sin validación previa de token, las llamadas API lo manejan)
   useEffect(() => {
-    const init = async () => {
-      // Asegurar que hay token válido antes de cargar
-      try {
-        const token = await getValidToken();
-        if (!token) {
-          setCargando(false);
-          return;
-        }
-      } catch (_) {
-        setCargando(false);
-        return;
-      }
-      const ok = await cargarDatosIniciales();
-      // Reintento suave una sola vez si no hubo datos (p.ej. refresh en curso)
-      if (!ok) {
-        setTimeout(() => { try { cargarDatosIniciales(); } catch (_) {} }, 600);
-      }
-    };
-    init();
+    // Verificar que hay sesión antes de cargar
+    const hasSession = sessionStorage.getItem('tokens') || localStorage.getItem('tokens');
+    if (!hasSession) {
+      setCargando(false);
+      return;
+    }
+    
+    // Cargar datos directamente
+    cargarDatosIniciales();
   }, []);
 
   // Escuchar eventos globales para refrescar salas cuando otros módulos las cambian
@@ -328,32 +318,19 @@ function Dashboard({ onUserUpdate }) {
     setSidebarOpen(!sidebarOpen);
   };
 
-  // Restaurar vista y sala seleccionada al cargar (esperando token válido)
+  // Restaurar vista y sala seleccionada al cargar
   useEffect(() => {
-    const restoreState = async () => {
-      const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
-      const vistaGuardada = isRememberedRole
-        ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
-        : localStorage.getItem("vistaActual");
+    const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
+    const vistaGuardada = isRememberedRole
+      ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
+      : localStorage.getItem("vistaActual");
 
-      const salaGuardada = isRememberedRole
-        ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
-        : localStorage.getItem("salaSeleccionada");
+    const salaGuardada = isRememberedRole
+      ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
+      : localStorage.getItem("salaSeleccionada");
 
-      if (vistaGuardada) setVista(vistaGuardada);
-
-      if (salaGuardada) {
-        try {
-          const token = await getValidToken();
-          if (token) {
-            await obtenerInventarioSala(salaGuardada);
-          }
-        } catch (_) {
-          // si no hay token válido aún, omitimos la carga de sala
-        }
-      }
-    };
-    restoreState();
+    if (vistaGuardada) setVista(vistaGuardada);
+    if (salaGuardada) obtenerInventarioSala(salaGuardada);
   }, []);
 
   // Guardar vista y sala seleccionada cada vez que cambian

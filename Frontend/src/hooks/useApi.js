@@ -55,14 +55,14 @@ export const useApi = () => {
     }
   }, []);
 
-  // Función para obtener token válido
+  // Función para obtener token válido (NO hace logout automático)
   const getValidToken = useCallback(async () => {
     const currentTokens = tokens
       || JSON.parse(sessionStorage.getItem('tokens') || 'null')
       || JSON.parse(localStorage.getItem('tokens') || 'null');
     
     if (!currentTokens?.access_token) {
-      logout();
+      // Solo retornar null, no hacer logout
       return null;
     }
 
@@ -72,7 +72,7 @@ export const useApi = () => {
         return await refreshAccessToken();
       } catch (error) {
         console.error('Error obteniendo token válido:', error);
-        logout();
+        // Solo retornar null, no hacer logout
         return null;
       }
     }
