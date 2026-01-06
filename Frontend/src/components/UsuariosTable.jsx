@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from "react";
-import { FiEye, FiEyeOff } from "react-icons/fi";
 import "./UsuariosTable.css";
 import "./asignaciones.css";
 import EditUserModal from "./EditUserModal";
@@ -9,7 +8,6 @@ import { useApi } from "../hooks/useApi"; // Importar el hook
 export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }) {
   const [editUser, setEditUser] = useState(null);
   const [localRows, setLocalRows] = useState([]);
-  const [visiblePasswords, setVisiblePasswords] = useState(() => new Set());
   const [filtro, setFiltro] = useState("");
   const [paginaActual, setPaginaActual] = useState(1);
   const materialesPorPagina = 15;
@@ -138,9 +136,8 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
           <table className="usuarios-table">
             <thead>
               <tr>
-                <th>Contraseña</th>
-                <th>Email</th>
                 <th>Nombre</th>
+                <th>Email</th>
                 <th>Perfil</th>
                 <th className="acciones-col">Acciones</th>
               </tr>
@@ -148,40 +145,8 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
             <tbody>
               {usuariosVisibles.map((u, i) => (
                 <tr key={u.email ?? i}>
-                  {/* CORRECCIÓN AQUÍ: Se eliminó el estilo flex del <td> y se movió a un <div> interno */}
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontFamily: 'monospace' }}>
-                        {visiblePasswords.has(u.email)
-                          ? (u.contrasena ?? '')
-                          : (u.contrasena ? '•'.repeat(Math.max(4, String(u.contrasena).length)) : '')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = new Set(visiblePasswords);
-                          if (next.has(u.email)) next.delete(u.email);
-                          else next.add(u.email);
-                          setVisiblePasswords(next);
-                        }}
-                        title={visiblePasswords.has(u.email) ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          cursor: 'pointer',
-                          padding: 0,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#374151'
-                        }}
-                      >
-                        {visiblePasswords.has(u.email) ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-                      </button>
-                    </div>
-                  </td>
-                  <td>{u.email}</td>
                   <td>{u.nombre}</td>
+                  <td>{u.email}</td>
                   <td>{u.perfil}</td>
                   <td className="acciones-col">
                     <div className="acciones-inline">
@@ -205,7 +170,7 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
               ))}
               {sortedSource.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={4} className="empty">
                     {filtro ? "No se encontraron usuarios" : "Sin usuarios"}
                   </td>
                 </tr>
@@ -290,6 +255,27 @@ export default function UsuariosTable({ usuarios = [], onRefresh, onUserEdited }
                 if (!data.mensaje || !data.usuario) {
                   console.warn("Estructura inesperada:", data);
                   // No lances error si la operación fue exitosa aunque la estructura sea diferente
+                }
+
+                // Registrar en historial la edición del usuario
+                try {
+                  const actor = JSON.parse(sessionStorage.getItem('user')) || {};
+                  const cambios = [];
+                  if (editUser?.nombre !== userEditado.nombre) cambios.push(`nombre: "${editUser?.nombre || ''}" -> "${userEditado.nombre}"`);
+                  if (editUser?.perfil !== userEditado.perfil) cambios.push(`perfil: "${editUser?.perfil || ''}" -> "${userEditado.perfil}"`);
+                  if (datosActualizacion.contrasena) cambios.push('contrasena: (actualizada)');
+                  await historialApi.registrar({
+                    accion: 'actualizar_usuario',
+                    usuario_id: actor.id || 0,
+                    usuario_nombre: actor.nombre || actor.email || 'Desconocido',
+                    sala: null,
+                    material_id: null,
+                    material_nombre: null,
+                    detalles: `Usuario actualizado: ${userEditado.email}${cambios.length ? ' | ' + cambios.join(', ') : ''}`
+                  });
+                  try { window.dispatchEvent(new Event('historial:changed')); } catch(_) {}
+                } catch (err) {
+                  // Silenciar errores de historial para no bloquear la edición
                 }
 
                 setEditUser(null);
