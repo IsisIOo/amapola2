@@ -501,25 +501,55 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       </table>
       {/* Paginación */}
       <div className="pagination" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", margin: "15px 0" }}>
-        <button
-          className="btn btn-ghost"
-          disabled={paginaActual === 1}
-          onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
-        >
-          ← Anterior
-        </button>
+        {(() => {
+          const btnStyle = (disabled) => ({
+            background: disabled ? '#f5b5b5' : '#ff6b6b',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 9999,
+            padding: '6px 12px',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            opacity: disabled ? 0.6 : 1
+          });
+          return (
+            <button
+              style={btnStyle(paginaActual === 1)}
+              disabled={paginaActual === 1}
+              onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
+            >
+              ← Anterior
+            </button>
+          );
+        })()}
 
         <span>
           Página {paginaActual} de {Math.max(1, Math.ceil(groups.length / materialesPorPagina))}
         </span>
 
-        <button
-          className="btn btn-ghost"
-          disabled={indiceFin >= groups.length}
-          onClick={() => setPaginaActual(p => p + 1)}
-        >
-          Siguiente →
-        </button>
+        {(() => {
+          const btnStyle = (disabled) => ({
+            background: disabled ? '#f5b5b5' : '#ff6b6b',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 9999,
+            padding: '6px 12px',
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            opacity: disabled ? 0.6 : 1
+          });
+          return (
+            <button
+              style={btnStyle(indiceFin >= groups.length)}
+              disabled={indiceFin >= groups.length}
+              onClick={() => setPaginaActual(p => p + 1)}
+            >
+              Siguiente →
+            </button>
+          );
+        })()}
       </div>
 
       {/* Modal de confirmación de eliminación de material */}

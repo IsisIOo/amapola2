@@ -148,16 +148,27 @@ export default function SalaTable({
     return getVal(row, ["nombre_especies", "NOMBRE ESPECIES"]) || "Sin nombre";
   };
 
+  const nombreUsuarioPorId = (id) => {
+    if (id == null) return null;
+    const keyStr = String(id);
+    if (usuarioMap) {
+      const val = usuarioMap[id] ?? usuarioMap[keyStr];
+      if (val) {
+        if (typeof val === "string") return val;
+        if (typeof val === "object" && val.nombre) return val.nombre;
+      }
+    }
+    const u = usuarios.find(x => Number(x.id) === Number(id));
+    return u ? u.nombre : null;
+  };
   const resolverNombreUsuario = (row) => {
     const val = row?.responsable_actualizacion ?? row?.RESPONSABLE_DE_ACTUALIZACIÓN ?? row?.['RESPONSABLE DE ACTUALIZACIÓN'];
     if (val == null || val === '') return "-";
     // Si es numérico o string numérico, mapear por id
     const maybeId = typeof val === 'number' ? val : (typeof val === 'string' && /^\d+$/.test(val) ? Number(val) : null);
     if (maybeId != null) {
-      if (usuarioMap && usuarioMap[maybeId]) return usuarioMap[maybeId];
-      const u = usuarios.find(x => Number(x.id) === Number(maybeId));
-      if (u) return u.nombre || String(maybeId);
-      return String(maybeId);
+      const nombre = nombreUsuarioPorId(maybeId);
+      return nombre || "-";
     }
     // Si es un string no numérico, asumir que ya es un nombre almacenado
     if (typeof val === 'string') return val;
@@ -363,7 +374,12 @@ export default function SalaTable({
           if (!Array.isArray(data)) return setEncargadosMap({});
           const mapa = {};
           data.forEach(item => {
-            if (item && item.nombre) mapa[String(item.nombre).trim().toLowerCase()] = item.encargado_id;
+            if (item && item.nombre) {
+              const key = String(item.nombre).trim().toLowerCase();
+              // Preferir el nombre del encargado si el backend lo provee; si no, usar el ID
+              const display = item.encargado_nombre || item.encargado_email || null;
+              mapa[key] = display ?? item.encargado_id;
+            }
           });
           setEncargadosMap(mapa);
         })
@@ -383,14 +399,20 @@ export default function SalaTable({
   const getEncargadoBySalaName = (salaNombre) => {
     if (!salaNombre) return "-";
     const norm = String(salaNombre).trim().toLowerCase();
-    const id = encargadosMap[norm];
-    if (id != null) {
-      if (usuarioMap && usuarioMap[id]) return usuarioMap[id];
-      const u = usuarios.find(x => x.id === id);
-      if (u) return u.nombre || String(id);
-      return String(id);
+    const val = encargadosMap[norm];
+    if (val != null) {
+      // Si el valor ya es un nombre/email, retornarlo directamente
+      if (typeof val === 'string' && !/^\d+$/.test(val)) return val;
+      // Si es ID, resolver a nombre
+      const idNum = Number(val);
+      if (!Number.isNaN(idNum)) {
+        if (usuarioMap && usuarioMap[idNum]) return usuarioMap[idNum];
+        const u = usuarios.find(x => Number(x.id) === idNum);
+        if (u) return u.nombre || String(idNum);
+        return String(idNum);
+      }
     }
-    // fallback: try to find responsable_actualizacion in first matching sala
+    // fallback: intentar por responsable_actualizacion de la fila
     const fila = rows.find(r => (r.sala || "").toString().trim().toLowerCase() === norm);
     if (fila) {
       const resp = fila.raw?.responsable_actualizacion ?? fila.raw?.RESPONSABLE_DE_ACTUALIZACIÓN ?? fila.raw?.['RESPONSABLE DE ACTUALIZACIÓN'];
@@ -398,7 +420,7 @@ export default function SalaTable({
       if (typeof resp === 'number' || /^\d+$/.test(String(resp))) {
         const id2 = Number(resp);
         if (usuarioMap && usuarioMap[id2]) return usuarioMap[id2];
-        const u2 = usuarios.find(x => x.id === id2);
+        const u2 = usuarios.find(x => Number(x.id) === id2);
         if (u2) return u2.nombre || String(id2);
         return String(id2);
       }

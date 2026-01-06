@@ -458,7 +458,15 @@ def eliminar_material_atomico(sala, nombre, profesor=None):
 
 def obtener_encargados():
     with get_cursor() as cur:
-        cur.execute("SELECT id, nombre, encargado_id FROM encargados ORDER BY nombre ASC;")
+        cur.execute(
+            """
+            SELECT e.id, e.nombre, e.encargado_id,
+                   u.nombre AS encargado_nombre, u.email AS encargado_email
+            FROM encargados e
+            LEFT JOIN usuarios u ON u.id = e.encargado_id
+            ORDER BY e.nombre ASC;
+            """
+        )
         rows = cur.fetchall() or []
         return [dict(r) for r in rows]
 
