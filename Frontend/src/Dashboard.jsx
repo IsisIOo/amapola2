@@ -143,6 +143,7 @@ function Dashboard({ onUserUpdate }) {
   // Cargar todos los datos iniciales
   const cargarDatosIniciales = async () => {
     setCargando(true);
+    console.log("Iniciando carga de datos...");
     try {
       // Construir llamadas según permisos del perfil
       const esAdmin = user && ['dirección', 'admin', 'administrador'].includes(String(user.perfil).toLowerCase());
@@ -161,11 +162,16 @@ function Dashboard({ onUserUpdate }) {
         promUsuarios
       ]);
 
+      console.log("Resultados de carga:", resultados);
+
       const materialesMap = resultados[0].status === 'fulfilled' ? resultados[0].value : {};
       const usuariosMap = resultados[1].status === 'fulfilled' ? resultados[1].value : {};
       const inventarioData = resultados[2].status === 'fulfilled' ? resultados[2].value : [];
       const salasData = resultados[3].status === 'fulfilled' ? resultados[3].value : [];
       const usuariosData = resultados[4].status === 'fulfilled' ? resultados[4].value : [];
+
+      console.log("Salas cargadas:", salasData?.length || 0);
+      console.log("Inventario cargado:", inventarioData?.length || 0);
 
       if (Array.isArray(inventarioData)) setInventario(inventarioData);
       if (Array.isArray(salasData)) {

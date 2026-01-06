@@ -132,7 +132,15 @@ export const useApi = () => {
 
   // Función para hacer llamadas API con manejo automático de token
   const apiCall = useCallback(async (apiFunction, ...args) => {
+    // Intentar obtener token de múltiples fuentes
     let token = await getValidToken();
+    
+    // Si getValidToken falló, intentar leer directamente del storage
+    if (!token) {
+      const storedTokens = JSON.parse(sessionStorage.getItem('tokens') || 'null')
+        || JSON.parse(localStorage.getItem('tokens') || 'null');
+      token = storedTokens?.access_token;
+    }
     
     if (!token) {
       throw new Error('No hay token válido disponible');
