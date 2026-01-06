@@ -206,8 +206,8 @@ FROM json_populate_recordset(
     },
     {
         "id": 21,
-        "nombre": "PARICIO ALVAREZ",
-        "email": "paricio.alvarez@example.com",
+        "nombre": "PATRICIO ALVAREZ",
+        "email": "patricio.alvarez@example.com",
         "contrasena": "password123",
         "perfil": "profesor"
     },

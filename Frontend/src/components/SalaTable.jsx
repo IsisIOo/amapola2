@@ -1155,9 +1155,18 @@ export default function SalaTable({
       {/* Paginación */}
       <div className="pagination" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", margin: "15px 0" }}>
         <button
-          className="btn btn-ghost"
+          className="btn"
           disabled={paginaActual === 1}
           onClick={() => setPaginaActual(p => Math.max(1, p - 1))}
+          style={{
+            background: paginaActual === 1 ? '#f5c2c7' : '#dc3545',
+            color: paginaActual === 1 ? '#842029' : '#fff',
+            borderRadius: '20px',
+            padding: '6px 12px',
+            border: 'none',
+            cursor: paginaActual === 1 ? 'not-allowed' : 'pointer',
+            opacity: paginaActual === 1 ? 0.6 : 1
+          }}
         >
           ← Anterior
         </button>
@@ -1167,9 +1176,18 @@ export default function SalaTable({
         </span>
 
         <button
-          className="btn btn-ghost"
+          className="btn"
           disabled={indiceFin >= datosFiltrados.length}
           onClick={() => setPaginaActual(p => p + 1)}
+          style={{
+            background: indiceFin >= datosFiltrados.length ? '#f5c2c7' : '#dc3545',
+            color: indiceFin >= datosFiltrados.length ? '#842029' : '#fff',
+            borderRadius: '20px',
+            padding: '6px 12px',
+            border: 'none',
+            cursor: indiceFin >= datosFiltrados.length ? 'not-allowed' : 'pointer',
+            opacity: indiceFin >= datosFiltrados.length ? 0.6 : 1
+          }}
         >
           Siguiente →
         </button>
