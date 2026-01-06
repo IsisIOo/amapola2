@@ -215,17 +215,40 @@ function Dashboard({ onUserUpdate }) {
     }
   }, [vista, setTitle]);
 
-  // Cargar datos iniciales (sin validación previa de token, las llamadas API lo manejan)
+  // Cargar datos iniciales Y restaurar sala guardada (en secuencia)
   useEffect(() => {
-    // Verificar que hay sesión antes de cargar
-    const hasSession = sessionStorage.getItem('tokens') || localStorage.getItem('tokens');
-    if (!hasSession) {
-      setCargando(false);
-      return;
-    }
+    const inicializar = async () => {
+      // Verificar que hay sesión antes de cargar
+      const hasSession = sessionStorage.getItem('tokens') || localStorage.getItem('tokens');
+      if (!hasSession) {
+        setCargando(false);
+        return;
+      }
+      
+      // Primero cargar datos iniciales
+      await cargarDatosIniciales();
+      
+      // Después de cargar, restaurar la sala guardada si existe
+      const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
+      const vistaGuardada = isRememberedRole
+        ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
+        : localStorage.getItem("vistaActual");
+
+      const salaGuardada = isRememberedRole
+        ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
+        : localStorage.getItem("salaSeleccionada");
+
+      if (vistaGuardada) setVista(vistaGuardada);
+      if (salaGuardada) {
+        try {
+          await obtenerInventarioSala(salaGuardada);
+        } catch (e) {
+          console.warn("No se pudo restaurar sala:", e);
+        }
+      }
+    };
     
-    // Cargar datos directamente
-    cargarDatosIniciales();
+    inicializar();
   }, []);
 
   // Escuchar eventos globales para refrescar salas cuando otros módulos las cambian
@@ -317,21 +340,6 @@ function Dashboard({ onUserUpdate }) {
   const handleToggleSidebar = () => {
     setSidebarOpen(!sidebarOpen);
   };
-
-  // Restaurar vista y sala seleccionada al cargar
-  useEffect(() => {
-    const isRememberedRole = user && (user.perfil === "biblioteca" || user.perfil === "profesor");
-    const vistaGuardada = isRememberedRole
-      ? (localStorage.getItem(`vistaActual_user_${user.id}`) || localStorage.getItem("vistaActual"))
-      : localStorage.getItem("vistaActual");
-
-    const salaGuardada = isRememberedRole
-      ? (localStorage.getItem(`salaSeleccionada_user_${user.id}`) || localStorage.getItem("salaSeleccionada"))
-      : localStorage.getItem("salaSeleccionada");
-
-    if (vistaGuardada) setVista(vistaGuardada);
-    if (salaGuardada) obtenerInventarioSala(salaGuardada);
-  }, []);
 
   // Guardar vista y sala seleccionada cada vez que cambian
   useEffect(() => {
