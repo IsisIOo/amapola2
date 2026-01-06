@@ -503,10 +503,10 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
       <div className="pagination" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", margin: "15px 0" }}>
         {(() => {
           const btnStyle = (disabled) => ({
-            background: disabled ? '#f5b5b5' : '#ff6b6b',
-            color: '#fff',
+            background: disabled ? '#f5c2c7' : '#dc3545',
+            color: disabled ? '#842029' : '#fff',
             border: 'none',
-            borderRadius: 9999,
+            borderRadius: '20px',
             padding: '6px 12px',
             fontSize: 13,
             fontWeight: 600,
@@ -530,10 +530,10 @@ function MaterialesTable({ materiales = [], catalogo = [], onMaterialActualizado
 
         {(() => {
           const btnStyle = (disabled) => ({
-            background: disabled ? '#f5b5b5' : '#ff6b6b',
-            color: '#fff',
+            background: disabled ? '#f5c2c7' : '#dc3545',
+            color: disabled ? '#842029' : '#fff',
             border: 'none',
-            borderRadius: 9999,
+            borderRadius: '20px',
             padding: '6px 12px',
             fontSize: 13,
             fontWeight: 600,

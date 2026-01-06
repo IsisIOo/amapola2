@@ -321,7 +321,6 @@ export default function MaterialesTable({
               <th>Observaciones</th>
             </tr>
           </thead>
-
           <tbody>
             {materialesVisibles.length === 0 ? (
               <tr>
@@ -355,15 +354,15 @@ export default function MaterialesTable({
       </div>
 
       {/* Paginación */}
-      <div className="pagination">
+      <div className="pagination" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", margin: "15px 0" }}>
         <button
           disabled={paginaActual === 1}
           onClick={() => setPaginaActual((p) => p - 1)}
           style={{
-            background: paginaActual === 1 ? '#f5b5b5' : '#ff6b6b',
-            color: '#fff',
+            background: paginaActual === 1 ? '#f5c2c7' : '#dc3545',
+            color: paginaActual === 1 ? '#842029' : '#fff',
             border: 'none',
-            borderRadius: 9999,
+            borderRadius: '20px',
             padding: '6px 12px',
             fontSize: 13,
             fontWeight: 600,
@@ -374,17 +373,16 @@ export default function MaterialesTable({
           ←
         </button>
         <span>
-          Página {paginaActual} de{" "}
-          {Math.ceil(datosFiltrados.length / materialesPorPagina)}
+          Página {paginaActual} de {Math.ceil(datosFiltrados.length / materialesPorPagina)}
         </span>
         <button
           disabled={fin >= datosFiltrados.length}
           onClick={() => setPaginaActual((p) => p + 1)}
           style={{
-            background: fin >= datosFiltrados.length ? '#f5b5b5' : '#ff6b6b',
-            color: '#fff',
+            background: fin >= datosFiltrados.length ? '#f5c2c7' : '#dc3545',
+            color: fin >= datosFiltrados.length ? '#842029' : '#fff',
             border: 'none',
-            borderRadius: 9999,
+            borderRadius: '20px',
             padding: '6px 12px',
             fontSize: 13,
             fontWeight: 600,

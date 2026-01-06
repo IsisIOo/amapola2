@@ -176,6 +176,49 @@
   position: relative;
 }
 
+/* Secciones para modales (estilo tarjetas con encabezado) */
+.modal-title {
+  margin: 0 0 16px 0;
+}
+
+.modal-section {
+  border: 1px solid #cfe6e4;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.modal-section-header {
+  background-color: #8fd3cf;
+  padding: 8px 12px;
+  font-weight: 700;
+  color: #0f3b39;
+}
+
+.modal-section-body {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+
+/* En móviles, cuerpo de sección a una columna */
+@media (max-width: 768px) {
+  .modal-section-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.btn-secondary {
+  background: #e9ecef;
+  color: #222;
+  border: 1px solid #dee2e6;
+}
+.btn-secondary:hover {
+  background: #dde2e6;
+}
+
 .details-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

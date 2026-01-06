@@ -1205,53 +1205,67 @@ export default function SalaTable({
             >
               <IoClose size={22} />
             </button>
-            <h3>Detalles del material</h3>
-            <div className="details-grid">
-              {/* Grupo 1: información principal */}
-              <div className="details-section">
+            <h3 className="modal-title">Detalles del material</h3>
+
+            {/* Sección: Identificación */}
+            <div className="modal-section">
+              <div className="modal-section-header">Identificación</div>
+              <div className="modal-section-body">
+                <div className="details-item"><b>Material:</b> {resolveNombreMaterial(filaSeleccionada)}</div>
+                <div className="details-item"><b>Sala:</b> {fmt(getVal(filaSeleccionada, ["sala", "SALA"]))}</div>
                 <div className="details-item"><b>Cantidad:</b> {fmt(getVal(filaSeleccionada, ["cantidad", "CANTIDAD"]))}</div>
                 <div className="details-item"><b>Estado:</b> {fmt(getVal(filaSeleccionada, ["estado", "ESTADO"]))}</div>
-                <div className="details-item"><b>Descripción:</b> {fmt(getVal(filaSeleccionada, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]))}</div>
-                <div className="details-item"><b>Observaciones:</b> {fmt(getVal(filaSeleccionada, ["observaciones", "OBSERVACIONES"]))}</div>
+                <div className="details-item" style={{ gridColumn: '1 / -1' }}><b>Descripción:</b> {fmt(getVal(filaSeleccionada, ["descripcion_material", "DESCRIPCIÓN MATERIAL"]))}</div>
+                <div className="details-item" style={{ gridColumn: '1 / -1' }}><b>Observaciones:</b> {fmt(getVal(filaSeleccionada, ["observaciones", "OBSERVACIONES"]))}</div>
                 <div className="details-item"><b>Fecha incorporación:</b> {fmt(getVal(filaSeleccionada, ["fecha_incorporacion", "FECHA DE INCORPORACION"]))}</div>
                 <div className="details-item"><b>Responsable incorporación:</b> {fmt(getVal(filaSeleccionada, ["responsable_incorporacion", "RESPONSABLE DE LA INCORORACIÓN"]))}</div>
               </div>
+            </div>
 
-              <div style={{ height: 12 }} />
-
-              {/* Grupo 2: factura / item */}
-              <div className="details-section">
+            {/* Sección: Factura / Item */}
+            <div className="modal-section">
+              <div className="modal-section-header">Factura / Item</div>
+              <div className="modal-section-body">
                 <div className="details-item"><b>Item:</b> {fmt(getVal(filaSeleccionada, ["item", "Item"]))}</div>
                 <div className="details-item"><b>Empresa:</b> {fmt(getVal(filaSeleccionada, ["empresa", "Empresa"]))}</div>
                 <div className="details-item"><b>Fecha:</b> {fmt(getVal(filaSeleccionada, ["fecha", "Fecha"]))}</div>
                 <div className="details-item"><b>N° Factura:</b> {fmt(getVal(filaSeleccionada, ["nro_factura", "nº de Factura"]))}</div>
               </div>
+            </div>
 
-              <div style={{ height: 12 }} />
-
-              {/* Grupo 3: movimientos / bajas */}
-              <div className="details-section">
+            {/* Sección: Movimientos / bajas */}
+            <div className="modal-section">
+              <div className="modal-section-header">Movimientos / Bajas</div>
+              <div className="modal-section-body">
                 <div className="details-item"><b>Fecha baja:</b> {fmt(getVal(filaSeleccionada, ["fecha_baja", "FECHA DE BAJA"]))}</div>
                 <div className="details-item"><b>Motivo de cambio:</b> {fmt(getVal(filaSeleccionada, ["motivo_cambio", "MOTIVO DE CAMBIO"]))}</div>
                 <div className="details-item"><b>Fecha de cambio:</b> {fmt(getVal(filaSeleccionada, ["fecha_cambio", "FECHA DE CAMBIO"]))}</div>
                 <div className="details-item"><b>Lugar de cambio:</b> {fmt(getVal(filaSeleccionada, ["lugar_cambio", "LUGAR DE CAMBIO"]))}</div>
               </div>
+            </div>
 
-              <div style={{ height: 12 }} />
-
-              {/* Grupo 4: responsable y última modificación */}
-              <div className="details-section">
+            {/* Sección: Responsable y última modificación */}
+            <div className="modal-section">
+              <div className="modal-section-header">Responsable y última modificación</div>
+              <div className="modal-section-body">
                 <div className="details-item"><b>Responsable actualización:</b> {fmt(resolverNombreUsuario(filaSeleccionada))}</div>
                 <div className="details-item"><b>Última modificación:</b> {formatDateFull(getVal(filaSeleccionada, ["fecha_ultima_modificacion", "FECHA DE ULTIMA MODIFICACION DEL ELEMENTO"])) || "-"}</div>
               </div>
-
-              {/* Mostrar columnas adicionales dinámicas */}
-              {columnasAdicionales.map(col => (
-                <div key={col} className="details-item">
-                  <b>{formatearNombreColumna(col)}:</b> {fmt(getVal(filaSeleccionada, [col]))}
-                </div>
-              ))}
             </div>
+
+            {/* Sección: Campos adicionales dinámicos */}
+            {columnasAdicionales.length > 0 && (
+              <div className="modal-section">
+                <div className="modal-section-header">Campos adicionales</div>
+                <div className="modal-section-body">
+                  {columnasAdicionales.map(col => (
+                    <div key={col} className="details-item">
+                      <b>{formatearNombreColumna(col)}:</b> {fmt(getVal(filaSeleccionada, [col]))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="details-actions">
               {/* Botón Editar - solo visible si el usuario es responsable de esta sala */}
               {(usuarioEsResponsableDeEstaSala(filaSeleccionada) || usuarioActual?.perfil === "dirección") && (
@@ -1526,126 +1540,147 @@ export default function SalaTable({
             >
               &times;
             </button>
-            <h3>Asignar Material a Sala</h3>
-            <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
-              <div><strong>Sala:</strong> {getVal(filaSeleccionada, ["sala", "SALA"])}</div>
-              <div><strong>Responsable de actualización:</strong> {resolverNombreUsuario(filaSeleccionada) || "Usuario"}</div>
+            <h3 className="modal-title">Asignar Material a Sala</h3>
+
+            {/* Sección: Identificación de la sala */}
+            <div className="modal-section">
+              <div className="modal-section-header">Identificación</div>
+              <div className="modal-section-body">
+                <div className="details-item"><b>Sala:</b> {getVal(filaSeleccionada, ["sala", "SALA"])}</div>
+                <div className="details-item"><b>Responsable actualización:</b> {resolverNombreUsuario(filaSeleccionada) || "Usuario"}</div>
+              </div>
             </div>
-            
-            <div className="form-grid">
-              <div className="field">
-                <label>Material *</label>
-                <select
-                  value={asignarForm.id_material}
-                  onChange={(e) => handleAsignarFormChange("id_material", e.target.value)}
-                  required
-                >
-                  <option value="">Selecciona un material</option>
-                  {materialesDisponibles.map((material) => (
-                    <option key={material.id} value={material.id}>
-                      {material.nombre_especies || `Material ${material.id}`}
-                    </option>
-                  ))}
-                </select>
-                {/* ID del material oculto en UI: información de backend */}
-              </div>
 
-              <div className="field">
-                <label>Descripción del material</label>
-                <textarea
-                  value={asignarForm.descripcion_material}
-                  onChange={(e) => handleAsignarFormChange("descripcion_material", e.target.value)}
-                  rows={2}
-                  placeholder="Descripción del material"
-                />
+            {/* Sección: Material */}
+            <div className="modal-section">
+              <div className="modal-section-header">Material</div>
+              <div className="modal-section-body">
+                <div className="field" style={{ gridColumn: '1 / -1' }}>
+                  <label>Material *</label>
+                  <select
+                    value={asignarForm.id_material}
+                    onChange={(e) => handleAsignarFormChange("id_material", e.target.value)}
+                    required
+                  >
+                    <option value="">Selecciona un material</option>
+                    {materialesDisponibles.map((material) => (
+                      <option key={material.id} value={material.id}>
+                        {material.nombre_especies || `Material ${material.id}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+            </div>
 
-              <div className="field">
-                <label>Cantidad</label>
-                <input
-                  type="number"
-                  value={asignarForm.cantidad}
-                  onChange={(e) => handleAsignarFormChange("cantidad", e.target.value)}
-                  placeholder="0"
-                  min="0"
-                />
-              </div>
-
-              <div className="field">
-                <label>Estado</label>
-                <select
-                  value={asignarForm.estado}
-                  onChange={(e) => handleAsignarFormChange("estado", e.target.value)}
-                >
-                  <option value="">Selecciona estado</option>
-                  <option value="Bueno">Bueno</option>
-                  <option value="Regular">Regular</option>
-                  <option value="Malo">Malo</option>
-                </select>
-              </div>
-
-              <div className="field">
-                <label>Observaciones</label>
-                <textarea
-                  value={asignarForm.observaciones}
-                  onChange={(e) => handleAsignarFormChange("observaciones", e.target.value)}
-                  rows={2}
-                  placeholder="Observaciones"
-                />
-              </div>
-
-              <div className="field">
-                <label>Item</label>
-                <input
-                  type="text"
-                  value={asignarForm.item}
-                  onChange={(e) => handleAsignarFormChange("item", e.target.value)}
-                  placeholder="Item"
-                />
-              </div>
-
-              <div className="field">
-                <label>Empresa</label>
-                <input
-                  type="text"
-                  value={asignarForm.empresa}
-                  onChange={(e) => handleAsignarFormChange("empresa", e.target.value)}
-                  placeholder="Empresa"
-                />
-              </div>
-
-              <div className="field">
-                <label>Fecha</label>
-                <input
-                  type="date"
-                  value={asignarForm.fecha}
-                  onChange={(e) => handleAsignarFormChange("fecha", e.target.value)}
-                />
-              </div>
-
-              <div className="field">
-                <label>N° Factura</label>
-                <input
-                  type="text"
-                  value={asignarForm.nro_factura}
-                  onChange={(e) => handleAsignarFormChange("nro_factura", e.target.value)}
-                  placeholder="Número de factura"
-                />
-              </div>
-
-              {/* Campos adicionales dinámicos */}
-              {columnasAdicionales.map(col => (
-                <div key={col} className="field">
-                  <label>{formatearNombreColumna(col)}</label>
-                  <input
-                    type="text"
-                    value={asignarForm[col] || ""}
-                    onChange={e => handleAsignarFormChange(col, e.target.value)}
-                    placeholder={`Ingrese ${formatearNombreColumna(col).toLowerCase()}`}
+            {/* Sección: Detalle */}
+            <div className="modal-section">
+              <div className="modal-section-header">Detalle</div>
+              <div className="modal-section-body">
+                <div className="field" style={{ gridColumn: '1 / -1' }}>
+                  <label>Descripción del material</label>
+                  <textarea
+                    value={asignarForm.descripcion_material}
+                    onChange={(e) => handleAsignarFormChange("descripcion_material", e.target.value)}
+                    rows={2}
+                    placeholder="Descripción del material"
                   />
                 </div>
-              ))}
+                <div className="field">
+                  <label>Cantidad</label>
+                  <input
+                    type="number"
+                    value={asignarForm.cantidad}
+                    onChange={(e) => handleAsignarFormChange("cantidad", e.target.value)}
+                    placeholder="0"
+                    min="0"
+                  />
+                </div>
+                <div className="field">
+                  <label>Estado</label>
+                  <select
+                    value={asignarForm.estado}
+                    onChange={(e) => handleAsignarFormChange("estado", e.target.value)}
+                  >
+                    <option value="">Selecciona estado</option>
+                    <option value="Bueno">Bueno</option>
+                    <option value="Regular">Regular</option>
+                    <option value="Malo">Malo</option>
+                  </select>
+                </div>
+                <div className="field" style={{ gridColumn: '1 / -1' }}>
+                  <label>Observaciones</label>
+                  <textarea
+                    value={asignarForm.observaciones}
+                    onChange={(e) => handleAsignarFormChange("observaciones", e.target.value)}
+                    rows={2}
+                    placeholder="Observaciones"
+                  />
+                </div>
+              </div>
             </div>
+
+            {/* Sección: Factura / Compra */}
+            <div className="modal-section">
+              <div className="modal-section-header">Factura / Compra</div>
+              <div className="modal-section-body">
+                <div className="field">
+                  <label>Item</label>
+                  <input
+                    type="text"
+                    value={asignarForm.item}
+                    onChange={(e) => handleAsignarFormChange("item", e.target.value)}
+                    placeholder="Item"
+                  />
+                </div>
+                <div className="field">
+                  <label>Empresa</label>
+                  <input
+                    type="text"
+                    value={asignarForm.empresa}
+                    onChange={(e) => handleAsignarFormChange("empresa", e.target.value)}
+                    placeholder="Empresa"
+                  />
+                </div>
+                <div className="field">
+                  <label>Fecha</label>
+                  <input
+                    type="date"
+                    value={asignarForm.fecha}
+                    onChange={(e) => handleAsignarFormChange("fecha", e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>N° Factura</label>
+                  <input
+                    type="text"
+                    value={asignarForm.nro_factura}
+                    onChange={(e) => handleAsignarFormChange("nro_factura", e.target.value)}
+                    placeholder="Número de factura"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Sección: Campos adicionales dinámicos */}
+            {columnasAdicionales.length > 0 && (
+              <div className="modal-section">
+                <div className="modal-section-header">Campos adicionales</div>
+                <div className="modal-section-body">
+                  {columnasAdicionales.map(col => (
+                    <div key={col} className="field" style={{ gridColumn: '1 / -1' }}>
+                      <label>{formatearNombreColumna(col)}</label>
+                      <input
+                        type="text"
+                        value={asignarForm[col] || ""}
+                        onChange={e => handleAsignarFormChange(col, e.target.value)}
+                        placeholder={`Ingrese ${formatearNombreColumna(col).toLowerCase()}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="modal-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button className="btn btn-ghost" onClick={() => setModalAsignarMaterialVisible(false)}>Cancelar</button>
