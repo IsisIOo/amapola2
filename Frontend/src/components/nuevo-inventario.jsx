@@ -370,7 +370,7 @@ export default function MaterialesTable({
             opacity: paginaActual === 1 ? 0.6 : 1
           }}
         >
-          ←
+          ← Anterior
         </button>
         <span>
           Página {paginaActual} de {Math.ceil(datosFiltrados.length / materialesPorPagina)}
@@ -390,7 +390,7 @@ export default function MaterialesTable({
             opacity: fin >= datosFiltrados.length ? 0.6 : 1
           }}
         >
-          →
+          Siguiente →
         </button>
       </div>
 
